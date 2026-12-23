@@ -9,6 +9,7 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - **Flakes land on the message box**, which leaves a sheltered patch downwind of it, as in the original.
 - **Snow colours:** lit #e9e9e8 to shaded ~#dedede with per-pixel speckle, no grey rims in dark mode. `shading()` starts a shadow at each crest, darkest at the fold and fading with distance; `FOLDS` holds how each fold bulges forward and then slants back, measured from the original; it is cached per layer and redrawn when the snow changes.
 - **CPU (user complained, 2026-12-23):** keep these or it comes back: `goals()` caches hill shapes (bump `shapesTurn` when something they depend on changes); `shading()` repaints only changed columns, at most every 250 ms unless the layer is `hot`; pointer gusts go through a coarse grid (`blow`); flakes come from one sprite sheet. Measured at 1359x857: calm ~6 % of a core, full blizzard ~26 % idle, ~65 % with the pointer moving. Time it by wrapping `requestAnimationFrame`.
+- Ball `angle` rises when rolling right (clockwise on canvas): the outline samples `a - angle` and the grain is drawn rotated with it.
 - Resting balls are drawn before the drift, so the pile overlaps their foot.
 - Crumb landings are capped at 40 mass and spread 26 px, or a deep dig lands as a spike (user complained about spikes before).
 - The panel stops key events, or claude.ai moves stray typing into its message box.

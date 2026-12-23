@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.14.0
+// @version     0.14.1
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -999,7 +999,7 @@
     const s = b.seed;
     c.beginPath();
     for (let a = 0; a < 6.28; a += 0.16) {
-      const q = a + b.angle, r = b.r * (1 + 0.026 * Math.sin(2 * q + s) + 0.024 * Math.sin(3 * q + s * 2) + 0.014 * Math.sin(5 * q + s * 3));
+      const q = a - b.angle, r = b.r * (1 + 0.026 * Math.sin(2 * q + s) + 0.024 * Math.sin(3 * q + s * 2) + 0.014 * Math.sin(5 * q + s * 3));
       c.lineTo(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r);
     }
     c.closePath();
@@ -1007,7 +1007,7 @@
     const g = c.createLinearGradient(b.x, b.y, b.x + b.r * 0.75, b.y + b.r * 0.75), ink = look.ink.join();
     g.addColorStop(0, `rgba(${ink},0)`); g.addColorStop(1, `rgba(${ink},${look.inkA * look.ball})`);
     c.fillStyle = g; c.fill();
-    if (b.r > 6) { c.fillStyle = grain; c.fill(); }
+    if (b.r > 6) { c.save(); c.translate(b.x, b.y); c.rotate(b.angle); c.fillStyle = grain; c.fill(); c.restore(); }
   }
 
   // Loose lumps, a little out of round
