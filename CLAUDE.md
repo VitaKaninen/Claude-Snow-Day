@@ -8,6 +8,7 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - `main` on claude.ai is a containing block for `position: fixed` (canvas landed at x=298, main at 288), so `measure()` corrects each canvas by its measured offset. Don't replace with plain left/top.
 - **Never make the canvas the first child of `main`:** claude.ai sets `padding-top` (138 px) on the first child to centre the message box; taking that slot shifts both the snow and the box.
 - The page can hold two `main`s; use `card.closest('main')`.
+- Ground snow is capped under controls near the bottom edge (`findRoom`/`roomAt`), or it buries the white "Recents" link. Not re-measured while the page is scrolled.
 - Icons go through `DOMParser`, not `innerHTML`.
 - Growth uses the full frame gap, so a hidden tab catches up on return.
 - Debug from the console: `claudeSnowDay.skip(900)` adds 15 minutes of snow; `claudeSnowDay.state`.

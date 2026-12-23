@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.2.0
+// @version     0.3.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can plough, snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -129,9 +129,26 @@
     return Math.min(CFG.driftHeight, Math.max(12, box.y - area.y - 20)) * hump * round;
   }
   // Ground snow banks up toward both sides of the page
+  // Room left under page controls near the bottom edge, column by column
+  function findRoom() {
+    if (!host || host.scrollTop > 10) return;
+    controls = [...host.querySelectorAll('button, a')].map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 1 && r.bottom > floorY() - 200 && r.bottom <= floorY() && r.width < area.w * 0.6)
+      .map((r) => ({ l: r.left - area.x - 14, r: r.right - area.x + 14, room: Math.max(0, floorY() - r.bottom - 4) }));
+  }
+  function roomAt(i) {
+    let room = Infinity;
+    for (const c of controls) { const d = Math.max(0, c.l - i, i - c.r); room = Math.min(room, c.room + d * d / 260); }
+    return room;
+  }
+  function clearControls(dt) {
+    if (!controls.length) return;
+    const k = 1 - Math.exp(-dt / 0.4);
+    for (let i = 0; i < ground.w; i++) { const over = ground.h[i] - roomAt(i); if (over > 0) ground.h[i] -= over * k; }
+  }
   function groundGoal(i) {
     const t = i / ground.w, side = Math.max(1 - ease(0, 0.24, t), ease(0.66, 0.97, t));
-    return area.h * CFG.groundShare * (0.17 + 0.6 * side + 0.16 * noise(t * 6, ground.seed) + 0.07 * noise(t * 17, ground.seed + 4));
+    return Math.min(roomAt(i), area.h * CFG.groundShare * (0.17 + 0.6 * side + 0.16 * noise(t * 6, ground.seed) + 0.07 * noise(t * 17, ground.seed + 4)));
   }
   function growSnow(dt) {
     clock += dt;
@@ -149,7 +166,7 @@
   const box = { x: 0, y: 0, w: 0, h: 0, r: 14 };
   const mouse = { x: -1e4, y: -1e4, lx: null, ly: 0, speed: 0, seen: false };
   let drift = new Layer(1, 1), ground = new Layer(1, 5);
-  let flakes = [], crumbs = [], balls = [], gusts = [];
+  let controls = [], flakes = [], crumbs = [], balls = [], gusts = [];
   let held = null, running = false, last = 0, clock = 0, shown = 0, lastInput = performance.now(), lastBusy = 0, lastLayout = 0;
 
   // ---- finding the page parts
@@ -691,7 +708,7 @@
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
     growSnow(slow);
-    drift.settle(dt, true); ground.settle(dt, false);
+    drift.settle(dt, true); ground.settle(dt, false); clearControls(dt);
     stepFlakes(dt, now); stepCrumbs(dt); stepBalls(dt);
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3))) lastBusy = now;
     draw();
@@ -710,6 +727,7 @@
       if (want !== look) { look = want; makeArt(); }
       if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
     } else if (running || back) { running = false; unmount(); }
+    if (running && area.w) findRoom();
     if (!running && usable) { const r = (card.closest('main') || document.body).getBoundingClientRect(); Object.assign(area, { x: r.x, y: r.y, w: r.width, h: Math.min(r.height, innerHeight - r.y) }); }
     placeButton(usable && !native);
   }
