@@ -10,9 +10,11 @@
 5. Compare light mode with the original, and fix what differs (done in v0.13.0; dark mode shares the new fold shapes).
 6. A way to see the blizzard and other effects without waiting (done: two buttons at the top of the settings window).
 
+7. Blizzard that really starts by itself, script stopping when the monitor is off, smaller empty strip at the top (v0.14.0: quicker build-up with own times, "Stop everything after" and "Empty strip at the top" settings, both defaulting to the old behaviour).
+
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.13.0 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.14.0 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
@@ -24,15 +26,15 @@ Done:
 
 Sweeping: 37 % during, 34 % for ~3 s after (v0.12.0: 32 %, 32 %).
 
-**Waiting to hear:** the LibreWolf answer above, and how the snow feels. If a blizzard is still too heavy: draw the flakes with WebGL points (drawing them is about half of a blizzard frame).
+**Waiting to hear:** which browser/window shows our top strip larger than the original's (equal in Chrome, dark mode); the LibreWolf answer above, and how the snow feels. If a blizzard is still too heavy: draw the flakes with WebGL points (drawing them is about half of a blizzard frame).
 
 **Decision:** no saved copy of Anthropic's code (user asked, Claude declined); our script needs none of it.
 
-**Not checked:** small thrown balls breaking on hard landings (`BREAK_SPEED` 560) were not filmed again after the change.
+**Not checked:** what the browser does when the monitor really turns off (only the idle stop was tested); small thrown balls breaking on hard landings (`BREAK_SPEED` 560) were not filmed again after the change.
 
 **Known differences from the original:** on page load the usual greeting can show for up to 0.5 s before ours; bottom snow folds follow the original at 100 % depth but look different when the depth setting is raised; the underside wave of the drift is more regular.
 
 **Working facts**
 - Chrome's Tampermonkey tracks the file on disk: save, wait ~10 s, reload; `claudeSnowDay.version` shows what is running.
-- In Chrome, Claude's own snow is off and ours on. The user has their own settings saved there (localStorage; e.g. blizzard 0.5 to 5 idle min, bottom depth 200 %, flakes up to 8 px): never reset them while testing.
+- In Chrome, Claude's own snow is off and ours on (left that way 2026-12-23; it was the other way round before testing). The user has their own settings saved there (localStorage; e.g. blizzard 0.5 to 5 idle min, bottom depth 200 %, flakes up to 8 px): never reset them while testing.
 - No GitHub remote (user has not asked to publish); no `@updateURL` until there is one.

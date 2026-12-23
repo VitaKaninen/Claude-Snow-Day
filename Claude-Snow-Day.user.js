@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.13.0
+// @version     0.14.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -32,15 +32,15 @@
   // Defaults reproduce the original
   const DEFAULTS = {
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
-    sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100,
-    storm: true, stormAfter: 5, stormFull: 60, stormPower: 100,
+    sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, strip: 44,
+    storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0,
     driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
   const FIELDS = [
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
-    ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Pushed by the pointer', '%', 0, 500, 'gust']],
-    ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower']],
+    ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Pushed by the pointer', '%', 0, 500, 'gust'], ['Empty strip at the top', 'px', 0, 300, 'strip']],
+    ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
     ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed']],
   ];
   function readPrefs() {
@@ -317,7 +317,7 @@
     button.onclick = () => {
       off = !off;
       localStorage.setItem(KEY, off ? '1' : '0');
-      if (!off) lastInput = performance.now();
+      if (!off) touched();
       paintButton();
       check();
     };
@@ -539,6 +539,19 @@
     const from = prefs.stormAfter * 60, full = Math.max(from + 1, prefs.stormFull * 60);
     return Math.max(asked, clamp(((now - lastInput) / 1000 - from) / (full - from), 0, 1));
   }
+  // The original's slow start, or a quicker one once the user has set their own times
+  const stormCurve = () => (prefs.stormAfter === DEFAULTS.stormAfter && prefs.stormFull === DEFAULTS.stormFull ? 3.2 : 1.5);
+
+  // Stop drawing after a long idle time, until input or the window coming back
+  let asleep = false, seenAt = performance.now();
+  const resting = (now) => prefs.restAfter > 0 && now - Math.max(lastInput, seenAt) > prefs.restAfter * 60000;
+  function wake() {
+    seenAt = performance.now();
+    if (!asleep) return;
+    asleep = false;
+    if (running) requestAnimationFrame(frame);
+  }
+  function touched() { lastInput = performance.now(); wake(); }
 
   // Snowfall and wind drift between their limits, picking new targets now and then
   const weather = { flow: null, wind: 0, toFlow: 1, toWind: 0, left: 0, ease: 1 };
@@ -584,7 +597,7 @@
     // A blizzard started by hand: 12 s to full strength, 6 s to stop
     calledUp = clamp(calledUp + (called ? dt / 12 : -dt / 6), 0, 1);
     const s = storm(now), power = prefs.stormPower / 100, push = prefs.gust / 100;
-    const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (weather.flow + 36 * power * s ** 3.2)));
+    const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (weather.flow + 36 * power * s ** stormCurve())));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
     const wind = weather.wind + power * s * s * (76 + 26 * Math.sin(clock / 2.3));
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
@@ -615,14 +628,15 @@
   function drawFlakes(c) {
     const small = Math.min(prefs.sizeMin, prefs.sizeMax) * look.size, more = Math.abs(prefs.sizeMax - prefs.sizeMin) * look.size;
     const late = clamp((clock - prefs.groundAfter * 60) / 5, 0, 1), high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
+    const strip = prefs.strip, soft = Math.max(1, Math.min(60, strip * 60 / 44));
     const l = box.x - 2, r = box.x + box.w + 2, top = box.y - 2, foot = box.y + box.h + 34;
     for (const f of flakes) {
       const x = area.x + f.x + Math.sin(clock * (0.3 + f.seed * 0.04) + f.seed) * (7 + f.near * 12), y = area.y + f.y;
-      if (f.y < 44 || (x > l && x < r && y > top && y < foot)) continue;
+      if (f.y < strip || (x > l && x < r && y > top && y < foot)) continue;
       const i = x - area.x | 0;
       // Hidden behind the bottom snow
       if (area.h - f.y < high[i < 0 ? 0 : i > last ? last : i] - 5) continue;
-      const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - 44) / 60) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
+      const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - strip) / soft) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
       if (a <= 0.025) continue;
       const d = small + more * f.near;
       c.drawImage(sprites, (f.seed * 6 | 0) % 6 * 24, Math.min(19, Math.round(a * 20) - 1) * 24, 24, 24, x - d / 2, y - d / 2, d, d);
@@ -1062,6 +1076,7 @@
 
   function frame(now) {
     if (!running) return;
+    if (resting(now)) { asleep = true; return; }
     requestAnimationFrame(frame);
     const gap = now - last;
     const busy = held || crumbs.length || gusts.length || now - lastBusy < 1500;
@@ -1093,7 +1108,7 @@
       const want = isDark() ? DARK : LIGHT;
       if (want !== look) { look = want; makeArt(); }
       greet(true);
-      if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+      if (!running) { running = true; asleep = false; last = performance.now(); requestAnimationFrame(frame); }
     } else if (running || back) { running = false; unmount(); }
     if (panel && !here) toggleSettings();
     if (running && area.w) findRoom();
@@ -1105,8 +1120,10 @@
 
   const CONTROLS = 'a, button, input, select, label, [role="button"], [role="menuitem"], [role="dialog"]';
 
+  // A jittering mouse sensor is not input
+  const still = { x: -1e4, y: -1e4 };
   addEventListener('pointermove', (e) => {
-    lastInput = performance.now();
+    if (Math.hypot(e.clientX - still.x, e.clientY - still.y) > 4) { still.x = e.clientX; still.y = e.clientY; touched(); }
     if (!running || panel?.contains(e.target)) return;
     const now = e.timeStamp, fresh = mouse.lx === null || now - mouse.at > 250;
     if (!fresh) {
@@ -1142,7 +1159,9 @@
   addEventListener('mouseup', drop, true);
   addEventListener('click', shakeSpark, true);
   addEventListener('blur', drop);
-  for (const type of ['keydown', 'wheel', 'pointerdown', 'focus']) addEventListener(type, () => { lastInput = performance.now(); }, { passive: true, capture: true });
+  for (const type of ['keydown', 'wheel', 'pointerdown']) addEventListener(type, touched, { passive: true, capture: true });
+  addEventListener('focus', wake);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   addEventListener('resize', () => { if (performance.now() - lastLayout > 100) check(); });
 
   const style = document.createElement('style');
@@ -1153,5 +1172,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, off, weather, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
 })();
