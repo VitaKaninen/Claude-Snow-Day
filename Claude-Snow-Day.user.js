@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.11.0
+// @version     0.12.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -377,6 +377,12 @@
       applyPrefs(); toggleSettings(); toggleSettings();
     };
     panel.append(el('div', 'font-size:15px;font-weight:600', 'Claude Snow Day'));
+    const blizzard = el('button', plain), pile = el('button', plain, 'Add 10 minutes of snow');
+    const label = () => { blizzard.textContent = called ? 'Stop the blizzard' : 'Start a blizzard now'; };
+    label();
+    blizzard.onclick = () => { called = !called; label(); };
+    pile.onclick = () => { if (running) growSnow(600); };
+    panel.append(el('div', 'display:flex;gap:8px;margin-top:10px', '', blizzard, pile));
     const cell = 'display:grid;grid-template-columns:1fr 64px 64px 82px;gap:4px 8px;align-items:center';
     for (const [title, ...rows] of FIELDS) {
       const head = el('div', cell + ';margin:12px 0 5px;color:#89b4fa;font-weight:600', '', el('span', rows[0][5] ? '' : 'grid-column:1/-1', title));
@@ -387,6 +393,7 @@
         tick.type = 'checkbox'; tick.checked = prefs.storm;
         tick.onchange = () => { prefs.storm = tick.checked; applyPrefs(); };
         panel.append(el('label', 'display:flex;align-items:center;margin-bottom:5px;cursor:pointer', '', tick, 'Let a blizzard build up'));
+        panel.append(el('div', 'margin-bottom:5px;color:#a6adc8;font-size:12px', 'Idle means no mouse or keyboard. Any movement ends it.'));
       }
       const grid = el('div', cell);
       for (const [label, unit, lowest, highest, key, keyMax] of rows) {
@@ -525,10 +532,12 @@
 
   // ---- flakes
 
+  let called = false, calledUp = 0;
   function storm(now) {
-    if (!prefs.storm) return 0;
+    const asked = calledUp;
+    if (!prefs.storm) return asked;
     const from = prefs.stormAfter * 60, full = Math.max(from + 1, prefs.stormFull * 60);
-    return clamp(((now - lastInput) / 1000 - from) / (full - from), 0, 1);
+    return Math.max(asked, clamp(((now - lastInput) / 1000 - from) / (full - from), 0, 1));
   }
 
   // Snowfall and wind drift between their limits, picking new targets now and then
@@ -572,6 +581,8 @@
 
   function stepFlakes(dt, now) {
     stepWeather(dt);
+    // A blizzard started by hand: 12 s to full strength, 6 s to stop
+    calledUp = clamp(calledUp + (called ? dt / 12 : -dt / 6), 0, 1);
     const s = storm(now), power = prefs.stormPower / 100, push = prefs.gust / 100;
     const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (weather.flow + 36 * power * s ** 3.2)));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
