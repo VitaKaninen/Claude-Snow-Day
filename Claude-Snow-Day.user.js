@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.15.0
+// @version     0.15.1
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
 // @run-at      document-idle
 // @noframes
 // @grant       none
+// @downloadURL https://raw.githubusercontent.com/VitaKaninen/Claude-Snow-Day/main/Claude-Snow-Day.user.js
+// @updateURL   https://raw.githubusercontent.com/VitaKaninen/Claude-Snow-Day/main/Claude-Snow-Day.user.js
 // ==/UserScript==
 
 (function () {
