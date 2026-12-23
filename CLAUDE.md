@@ -23,6 +23,8 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - **To compare with the original:** in the page, wrap `performance.now` and `requestAnimationFrame` with an added offset to fast-forward (both versions catch up in one frame), dispatch synthetic pointer + mouse moves on `main`, and copy the canvases (scaled up) into a filmstrip canvas, then screenshot. Reload per version. After a jump of ~2700 s the original stalls for a few seconds and its blizzard ignores pointer moves: rig artefacts. Setting `data-mode="light"` by hand does not switch its palette, so **light mode has never been compared**.
 - `settle()` smooths the deviation from the goal profile, not raw height, or it cuts steps into the drift's rounded ends.
 - Icons go through `DOMParser`, not `innerHTML`.
+- **The idle blizzard is easy to miss** (user, 2026-12-23: "nothing happens"): any input resets it and strength grows as s^3.2, as in the original. The settings window's "Start a blizzard now" (`called`/`calledUp`, 12 s up, 6 s down) ignores input and is not saved; "Add 10 minutes of snow" is `growSnow(600)`.
+- **Claude's own Settings pages are blocked for browser tools** (the tab errors): the user must switch the theme. Don't set it another way.
 - Growth uses the full frame gap, so a hidden tab catches up on return.
 - Debug from the console: `claudeSnowDay.skip(900)` adds 15 minutes of snow; `claudeSnowDay.state`.
 - **Greeting:** `greet()` edits the greeting's text node (`[data-new-page-greeting-text]`, else large text beside an icon above the box) and `ungreet()` puts the page's own back. Never replace the node: React keeps a reference to it. Name comes from the account button's avatar label, else the greeting's last comma part, else "Snow day?".

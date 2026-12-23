@@ -7,9 +7,14 @@
 
 4. The "Snow day, <name>?" greeting and the shaking spark.
 
+5. Compare light mode with the original, and fix what differs.
+6. A way to see the blizzard and other effects without waiting (done: two buttons at the top of the settings window).
+
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.11.0 committed, nothing in progress. All four done:
+**State:** v0.12.0 committed. **In progress: light mode comparison**, waiting for the user to switch claude.ai to the light theme in Chrome (browser tools cannot open its Settings). Next step once light: film Claude's own snow (toggle top right, turn it off again after) and ours side by side at the same moments, compare flake colour/size/speed/count, snow body, shading, twig and grain with the `LIGHT` constants, fix, then tell the user to switch the theme back.
+
+Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
 - Settings window (right-click our snowflake button) tested live: typing, changing weather, surviving a reload, reset.
 - Script time on the user's settings, share of one core: calm 56 % -> 6 %, blizzard idle 54 % -> 26 %, blizzard with the pointer moving 88 % -> 65 % (at 56 fps, was 19).
@@ -19,7 +24,7 @@ Sweeping must roll up a snowball, never push waves or leave spikes.
 
 **Decision:** no saved copy of Anthropic's code (user asked, Claude declined); our script needs none of it.
 
-**Not checked:** light mode against the original; small thrown balls breaking on hard landings (`BREAK_SPEED` 560) were not filmed again after the change.
+**Not checked:** small thrown balls breaking on hard landings (`BREAK_SPEED` 560) were not filmed again after the change.
 
 **Known differences from the original:** on page load the usual greeting can show for up to 0.5 s before ours; our shading is slightly smoother and the fold lines straighter; the underside wave of the drift is more regular.
 
