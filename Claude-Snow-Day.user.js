@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.3.0
+// @version     0.5.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can plough, snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -26,6 +26,7 @@
     groundShare: 0.22,
     stormAfter: 300,
     stormSeconds: 3300,
+    ridge: 9,
     maxBalls: 12,
     maxCrumbs: 500,
   };
@@ -98,16 +99,18 @@
       return got;
     }
     // Disturbed snow slumps into soft mounds; undisturbed snow keeps its shape
-    settle(dt, shoulders) {
+    settle(dt, shoulders, goal) {
       const { h, loose, w } = this;
       const from = loose.findIndex((v) => v > 0);
       if (from < 0) return;
+      const ref = Float64Array.from(h, (_, i) => goal(i)), sum = (a) => a.reduce((x, y) => x + y, 0);
+      const full = Math.min(1, sum(h) / (sum(ref) || 1));
       const to = loose.findLastIndex((v) => v > 0), passes = Math.min(16, Math.round(dt * 600));
       for (let p = 0; p < passes; p++) for (let i = from; i < Math.min(to, w - 1); i++) {
-        const m = (h[i] - h[i + 1]) * 0.24 * Math.min(loose[i], loose[i + 1]);
+        const m = (h[i] - h[i + 1] - (ref[i] - ref[i + 1]) * full) * 0.24 * Math.min(loose[i], loose[i + 1]);
         h[i] -= m; h[i + 1] += m;
       }
-      for (let i = from; i <= to; i++) loose[i] = loose[i] < 0.01 ? 0 : loose[i] * Math.exp(-1.6 * dt);
+      for (let i = from; i <= to; i++) { h[i] = Math.max(0, h[i]); loose[i] = loose[i] < 0.01 ? 0 : loose[i] * Math.exp(-1.6 * dt); }
       if (shoulders) for (let i = 0; i < Math.min(80, w / 2); i++) {
         const cap = 14 * Math.sqrt(i + 1);
         h[i] = Math.min(h[i], cap); h[w - 1 - i] = Math.min(h[w - 1 - i], cap);
@@ -132,8 +135,8 @@
   // Room left under page controls near the bottom edge, column by column
   function findRoom() {
     if (!host || host.scrollTop > 10) return;
-    controls = [...host.querySelectorAll('button, a')].map((e) => e.getBoundingClientRect())
-      .filter((r) => r.width > 1 && r.bottom > floorY() - 200 && r.bottom <= floorY() && r.width < area.w * 0.6)
+    controls = [...document.querySelectorAll('button, a')].map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 1 && r.left >= area.x && r.right <= area.x + area.w && r.bottom > floorY() - 200 && r.bottom <= floorY() && r.width < area.w * 0.6)
       .map((r) => ({ l: r.left - area.x - 14, r: r.right - area.x + 14, room: Math.max(0, floorY() - r.bottom - 4) }));
   }
   function roomAt(i) {
@@ -402,11 +405,11 @@
         for (let i = Math.floor(col - 7); i <= col + 7; i++) got += layer.cutTo(i, keep + ((i - col) / 3.4) ** 2);
         if (!got) continue;
         const fling = mouse.speed > 450 ? clamp((mouse.speed - 450) / 1400, 0.05, 0.6) : 0;
-        const ahead = col + way * 15;
-        const over = !layer.has(ahead) || layer.at(ahead) > layer.at(col + way * 40) + 26;
-        const thrown = over ? got : got * fling;
-        if (thrown > 0.05) spray(thrown, x + way * 10, baseY - Math.max(8, layer.at(ahead) * 0.8), way * clamp(mouse.speed * 0.5, 40, 480), -rand(50, 170), 3, 40);
-        if (got > thrown) layer.add(ahead, got - thrown, 9);
+        const ahead = col + way * 28;
+        const room = layer.has(ahead) ? Math.max(0, layer.at(col + way * 80) + CFG.ridge - layer.at(ahead)) * 24 : 0;
+        const kept = Math.min(got * (1 - fling), room);
+        if (kept > 0) layer.add(ahead, kept, 26);
+        if (got - kept > 0.05) spray((got - kept) * 0.35, x + way * 10, y - 4, way * clamp(mouse.speed * 0.5, 40, 480), -rand(50, 170), 3, 40);
       }
     }
     pushBalls(x0, x1, y1);
@@ -708,7 +711,7 @@
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
     growSnow(slow);
-    drift.settle(dt, true); ground.settle(dt, false); clearControls(dt);
+    drift.settle(dt, true, driftGoal); ground.settle(dt, false, groundGoal); clearControls(dt);
     stepFlakes(dt, now); stepCrumbs(dt); stepBalls(dt);
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3))) lastBusy = now;
     draw();
@@ -780,5 +783,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { CFG, get state() { return { running, off, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get state() { return { running, off, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
 })();
