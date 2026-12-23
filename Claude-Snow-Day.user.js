@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.14.1
+// @version     0.14.2
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -592,6 +592,13 @@
     }
   }
 
+  // Back in through the top or the windward side, in the shares an endless sky would send
+  function enter(f, blown, sink) {
+    const side = Math.abs(blown) < 10 ? 0 : Math.abs(blown) * area.h;
+    if (Math.random() * (side + sink * area.w) < side) { f.x = blown > 0 ? 0 : area.w - 1; f.y = rand(-4, area.h); }
+    else { f.x = rand(0, area.w); f.y = -4; }
+  }
+
   function stepFlakes(dt, now) {
     stepWeather(dt);
     // A blizzard started by hand: 12 s to full strength, 6 s to stop
@@ -614,10 +621,13 @@
       const follow = Math.min(1, (3.5 + f.near * 2.5) * dt);
       f.vx += (gx + wind * (0.6 + f.near) - f.vx) * follow;
       f.vy += (gy + lift - f.vy) * follow;
-      f.x = (f.x + f.vx * dt + area.w) % area.w;
+      f.x += f.vx * dt;
+      const blown = wind * (0.6 + f.near);
+      let gone = f.x < 0 || f.x >= area.w;
+      if (gone && Math.abs(blown) < 10) { f.x = ((f.x % area.w) + area.w) % area.w; gone = false; }
       const from = f.y + area.y, over = f.x + area.x;
       f.y = Math.max(-20, f.y + (slow + faster * f.near + f.vy) * dt);
-      if (f.y > area.h || (f.y + area.y > roof && from <= box.y + 8 && overBox(over) && f.y + area.y > driftTop(over) + 3)) { f.x = rand(0, area.w); f.y = -4; f.spent = flakes.length > want; }
+      if (gone || f.y > area.h || (f.y + area.y > roof && from <= box.y + 8 && overBox(over) && f.y + area.y > driftTop(over) + 3)) { enter(f, blown, slow + faster * f.near + lift); f.spent = flakes.length > want; }
     }
     // After a storm the extra flakes fall out instead of vanishing
     if (flakes.length > want) flakes = flakes.filter((f) => !f.spent);

@@ -14,7 +14,7 @@
 
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.14.1 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.14.2 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
