@@ -9,7 +9,9 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - **Never make the canvas the first child of `main`:** claude.ai sets `padding-top` (138 px) on the first child to centre the message box; taking that slot shifts both the snow and the box.
 - The page can hold two `main`s; use `card.closest('main')`.
 - Ground snow is capped under controls near the bottom edge (`findRoom`/`roomAt`), or it buries the white "Recents" link. That link is outside the card's `main`: search the whole document. Not re-measured while the page is scrolled.
-- Sweeping: snow moved ahead of the pointer is spread wide and capped at `CFG.ridge` above its surroundings, the rest sprays off; a narrow uncapped deposit made ~100 px spikes.
+- **Sweeping never moves snow ahead of the pointer** (user, 2026-12-23; pushing it, even capped, made waves). As in the original: the pointer digs a trench (`dig`/`cave`), and 44 px of steady sweep (<= 600 px/s) through the message box's snow rolls up a ball that is pushed along and grows (`gather`, `pushed`). Bottom snow is only dug, no ball.
+- A loose ball ploughs into snow instead of hopping on top: it may climb 1.2 px per px rolled (`touchLayer`).
+- To compare with the original, copy its canvases into a filmstrip while dispatching synthetic `pointermove`s on `main`.
 - `settle()` smooths the deviation from the goal profile, not raw height, or it cuts steps into the drift's rounded ends.
 - Icons go through `DOMParser`, not `innerHTML`.
 - Growth uses the full frame gap, so a hidden tab catches up on return.
