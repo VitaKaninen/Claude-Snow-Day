@@ -7,12 +7,12 @@
 
 4. The "Snow day, <name>?" greeting and the shaking spark.
 
-5. Compare light mode with the original, and fix what differs.
+5. Compare light mode with the original, and fix what differs (done in v0.13.0; dark mode shares the new fold shapes).
 6. A way to see the blizzard and other effects without waiting (done: two buttons at the top of the settings window).
 
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.12.0 committed. **In progress: light mode comparison**, waiting for the user to switch claude.ai to the light theme in Chrome (browser tools cannot open its Settings). Next step once light: film Claude's own snow (toggle top right, turn it off again after) and ours side by side at the same moments, compare flake colour/size/speed/count, snow body, shading, twig and grain with the `LIGHT` constants, fix, then tell the user to switch the theme back.
+**State:** v0.13.0 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
@@ -22,13 +22,15 @@ Done:
 
 **CPU, reported high again 2026-12-23 (v0.12.0), share of one core of 16, all processes of the program:** Chrome with one snow tab: calm 10-27 %, full blizzard 84-102 % (script itself 5 % and 34 %, pointer still). At the same time LibreWolf, the user's own browser, jumped between 5 % and 299 %, cause unknown: asked the user whether claude.ai with this script is open there. If it is, measure and optimise for Gecko.
 
+Sweeping: 37 % during, 34 % for ~3 s after (v0.12.0: 32 %, 32 %).
+
 **Waiting to hear:** the LibreWolf answer above, and how the snow feels. If a blizzard is still too heavy: draw the flakes with WebGL points (drawing them is about half of a blizzard frame).
 
 **Decision:** no saved copy of Anthropic's code (user asked, Claude declined); our script needs none of it.
 
 **Not checked:** small thrown balls breaking on hard landings (`BREAK_SPEED` 560) were not filmed again after the change.
 
-**Known differences from the original:** on page load the usual greeting can show for up to 0.5 s before ours; our shading is slightly smoother and the fold lines straighter; the underside wave of the drift is more regular.
+**Known differences from the original:** on page load the usual greeting can show for up to 0.5 s before ours; bottom snow folds follow the original at 100 % depth but look different when the depth setting is raised; the underside wave of the drift is more regular.
 
 **Working facts**
 - Chrome's Tampermonkey tracks the file on disk: save, wait ~10 s, reload; `claudeSnowDay.version` shows what is running.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.12.0
+// @version     0.13.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -57,8 +57,8 @@
   const NEST = 0.85;
   const HEAD_MIN_BASE = 10.5;
 
-  const DARK = { flake: '#ffffff', far: 0.31, near: 0.53, size: 1, speed: 1, amount: 1, body: '#e9e9e8', ink: [0, 0, 0], inkA: 0.05, twig: '#403f39' };
-  const LIGHT = { flake: '#aac5e6', far: 1, near: 1, size: 1.26, speed: 1.5, amount: 1.8, body: '#ffffff', ink: [140, 175, 222], inkA: 0.3, twig: '#3d3d3a' };
+  const DARK = { flake: '#ffffff', far: 0.31, near: 0.53, size: 1, speed: 1, amount: 1, body: '#e9e9e8', ink: [0, 0, 0], inkA: 0.05, rim: 0, crumb: '#e9e9e8', grain: 0.35, ball: 0.8, twig: '#403f39' };
+  const LIGHT = { flake: '#aac5e6', far: 1, near: 1, size: 1.26, speed: 1.5, amount: 1.8, body: '#ffffff', ink: [172, 202, 242], inkA: 0.3, rim: 0.2, crumb: '#ddeaf9', grain: 0.14, ball: 0.4, twig: '#3d3d3a' };
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -187,7 +187,7 @@
   // Deep drift: two broad humps, limited to the room above the box
   function driftGoal(i) {
     const d = Math.min(i, drift.w - 1 - i), t = i / drift.w;
-    const hump = 0.59 + 0.045 * ease(0, 0.3, t) + 0.21 * bell(t, 0.425, 0.075) + 0.374 * bell(t, 0.79, 0.12);
+    const hump = 0.59 + 0.045 * ease(0, 0.3, t) + 0.21 * bell(t, 0.425, 0.075) + 0.374 * bell(t, 0.79, 0.12) + 0.035 * bell(t, 0.135, 0.04) - 0.065 * bell(t, 0.95, 0.03);
     const round = Math.sqrt(1 - (1 - clamp((d + 1.5) / 68, 0, 1)) ** 2);
     return Math.min(prefs.driftHeight, Math.max(12, box.y - area.y - 20)) * hump * round;
   }
@@ -298,7 +298,7 @@
       s.restore();
     }
     const t = canvas(128, 128), g = t.getContext('2d'), d = g.createImageData(128, 128);
-    for (let i = 0; i < d.data.length; i += 4) { d.data.set(look.ink, i); d.data[i + 3] = 255 * look.inkA * 0.35 * SPECKS[i / 4]; }
+    for (let i = 0; i < d.data.length; i += 4) { d.data.set(look.ink, i); d.data[i + 3] = 255 * look.inkA * look.grain * SPECKS[i / 4]; }
     g.putImageData(d, 0, 0);
     grain = front.getContext('2d').createPattern(t, 'repeat');
     drift.art = ground.art = null;
@@ -882,36 +882,52 @@
 
   // ---- drawing snow
 
-  // Speckled shading: windward faces stay bright, a soft shadow trails off behind each crest
+  // How each shadow edge runs down from its crest: [place 0..1, slant, bulge px, depth of the bulge px]
+  const FOLDS = { drift: [[0, 1.25, 14, 10]], ground: [[0.03, 0.05, 56, 52], [0.3, 2, 48, 16], [0.78, 1.8, 20, 18], [0.97, 0.05, -20, 36]] };
+  function foldAt(list, t) {
+    const n = list.findIndex((f) => f[0] >= t);
+    if (n <= 0) return list[n < 0 ? list.length - 1 : 0];
+    const a = list[n - 1], b = list[n], k = ease(a[0], b[0], t);
+    return a.map((v, i) => mix(v, b[i], k));
+  }
+  const BULGE = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-((i / 32 - 1) ** 2) * 1.3));
+
+  // Speckled shading: windward faces stay bright, a shadow starts at each crest and fades with distance
   function shading(layer) {
     const now = performance.now(), { w, h, art: old } = layer;
     if (old && old.w === w && now - old.at < (now - (layer.hot || 0) < 600 ? 33 : 250)) return old;
     const high = Math.ceil(layer.peak()), fits = old && old.w === w && old.base >= high;
-    const add = new Float64Array(w + 1), shadow = new Float32Array(w), strength = 0.88 * ease(4, 26, high);
+    const add = new Float64Array(w + 1), shadow = new Float32Array(w), strength = ease(4, 26, high);
     for (let i = 0; i < w; i++) add[i + 1] = add[i] + h[i];
     const soft = (i) => { const a = clamp(i - 12, 0, w - 1), b = clamp(i + 13, a + 1, w); return (add[b] - add[a]) / (b - a); };
-    let s = 0;
+    let s = 0, fresh = 0;
     for (let i = 0; i < w; i++) {
-      const fall = (soft(i - 6) - soft(i + 6)) / 12;
-      s += fall > 0.02 ? (1 - s) * Math.min(1, fall / 0.1) * 0.24 : -s * (fall < -0.05 ? 0.018 : 0.009);
-      shadow[i] = s * strength;
+      const was = s, fall = (soft(i - 6) - soft(i + 6)) / 12;
+      s += fall > 0.02 ? (1 - s) * Math.min(1, fall / 0.1) * 0.24 : -s * (fall < -0.05 ? 0.018 : 0.012);
+      fresh = fresh * 0.968 + Math.max(0, s - was);
+      shadow[i] = (0.53 * s + 0.37 * fresh) * strength * ease(1, 20, soft(i));
     }
     const art = fits ? old : { w, c: canvas(w, high + 54), base: high + 40, h: new Float64Array(w), shadow: new Float32Array(w) };
     art.at = now;
     let from = fits ? w : 0, to = fits ? -1 : w - 1;
     if (fits) for (let i = 0; i < w; i++) if (Math.abs(h[i] - art.h[i]) > 0.6 || Math.abs(shadow[i] - art.shadow[i]) > 0.04) { if (from > i) from = i; to = i; }
     if (to < from) return art;
-    const H = art.c.height, lean = Int16Array.from({ length: H }, (_, d) => d * d / (d + 18) * 0.95 + 11 * Math.sin(d / 15) * Math.min(1, d / 40));
-    from = Math.max(0, from - lean.reduce((a, b) => Math.max(a, b), 0));
+    const H = art.c.height, slant = Float32Array.from({ length: H }, (_, d) => d * d / (d + 14)), folds = layer === drift ? FOLDS.drift : FOLDS.ground;
+    // Only as far as a fold can carry a shadow from a changed column
+    let left = 0, right = 0;
+    for (let i = 0; i < w; i += 16) { const [, k, bulge] = foldAt(folds, i / w); left = Math.max(left, k * slant[Math.min(H - 1, Math.ceil(h[i]) + 14)] - Math.min(0, bulge)); right = Math.max(right, bulge); }
+    from = Math.max(0, Math.floor(from - left - 2)); to = Math.min(w - 1, Math.ceil(to + right + 2));
     for (let i = from; i <= to; i++) { art.h[i] = h[i]; art.shadow[i] = shadow[i]; }
     const wide = to - from + 1, g = art.c.getContext('2d'), img = g.createImageData(wide, H), px = new Uint32Array(img.data.buffer);
     const ink = look.ink[0] | look.ink[1] << 8 | look.ink[2] << 16, full = 255 * look.inkA, foot = new Float32Array(H);
-    for (let y = 0; y < H; y++) { const up = art.base - y; foot[y] = up < 20 ? 0.55 * (1 - up / 20) * strength : 0; }
+    for (let y = 0; y < H; y++) { const up = art.base - y; foot[y] = up < 16 ? 0.16 * (1 - up / 16) * strength : 0; }
+    const rim = Float32Array.from({ length: H }, (_, d) => look.rim * strength * (Math.exp(-d / 4) + 0.2));
     for (let x = from; x <= to; x++) {
       if (h[x] < 2) continue;
-      const top = Math.max(0, Math.floor(art.base - h[x]));
+      const top = Math.max(0, Math.floor(art.base - h[x])), [, k, bulge, at] = foldAt(folds, x / w);
       for (let y = top; y < H; y++) {
-        const v = Math.min(0.85, art.shadow[Math.min(w - 1, x + lean[y - top])] + foot[y]);
+        const d = y - top, i = x + k * slant[d] - bulge * BULGE[Math.min(255, d * 32 / at | 0)] | 0;
+        const v = Math.min(0.95, art.shadow[i < 0 ? 0 : i >= w ? w - 1 : i] + foot[y] + rim[d]);
         if (v < 0.02) continue;
         const a = v + (SPECKS[(y & 127) << 7 | x & 127] - 0.5) * Math.min(1.1, v * 3);
         if (a > 0) px[y * wide + x - from] = (full * Math.min(1, a) + 0.5 | 0) << 24 | ink;
@@ -975,7 +991,7 @@
     c.closePath();
     c.fillStyle = look.body; c.fill();
     const g = c.createLinearGradient(b.x, b.y, b.x + b.r * 0.75, b.y + b.r * 0.75), ink = look.ink.join();
-    g.addColorStop(0, `rgba(${ink},0)`); g.addColorStop(1, `rgba(${ink},${look.inkA * 0.8})`);
+    g.addColorStop(0, `rgba(${ink},0)`); g.addColorStop(1, `rgba(${ink},${look.inkA * look.ball})`);
     c.fillStyle = g; c.fill();
     if (b.r > 6) { c.fillStyle = grain; c.fill(); }
   }
@@ -1037,7 +1053,7 @@
     drawDrift(f);
     order.filter((o) => !low(o)).forEach((o) => drawBall(f, o));
     for (const o of balls) if (o.on && o.face) drawFace(f, o);
-    f.fillStyle = look.body;
+    f.fillStyle = look.crumb;
     for (const p of crumbs) drawCrumb(f, p);
     f.globalAlpha = 1;
   }
