@@ -4,7 +4,13 @@ Tampermonkey script for `claude.ai/new`: keeps the December 2026 snow effect aft
 Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle code in here.
 
 - **Stands aside for the native snow.** `button[aria-label="Turn snow off"]` present = native snow is running → script idles and hides its button. Label "Turn snow on" or no button → script runs. The labels are English only.
-- **Native timings matched:** 10 px coat (tau 38 s), deep drift ~78 px (tau 360 s), ground snow from 600 s on the page (tau 1080 s) to ~22 % of page height, wind/storm after 5 idle minutes. All in `CFG`.
+- **Defaults are measured from the original; settings change them.** `DEFAULTS`/`FIELDS` (localStorage `claude-snow-day.settings`, window opened by right-clicking our snowflake button) hold everything the user can set; `CFG` holds the rest. Never retune a default by taste: film the original first.
+- **Measured values:** 10 px coat (tau 38 s), drift (tau 360 s) with humps at 42 % and 79 % of the box, peak ~90 px, same shape every time; ground from 600 s (tau 1080 s), up to ~23 % of page height; blizzard from 5 to 60 idle minutes, ~36x the calm flake count (calm ~106 on a 1359x857 page); flakes 3-5 px, soft squashed blobs.
+- **Flakes land on the message box**, which leaves a sheltered patch downwind of it, as in the original.
+- **Snow colours:** lit #e9e9e8 to shaded ~#dedede with per-pixel speckle, no grey rims. `shading()` lights the windward side and trails a soft shadow off each crest; it is cached per layer and redrawn when the snow changes.
+- Resting balls are drawn before the drift, so the pile overlaps their foot.
+- Crumb landings are capped at 40 mass and spread 26 px, or a deep dig lands as a spike (user complained about spikes before).
+- The panel stops key events, or claude.ai moves stray typing into its message box.
 - `main` on claude.ai is a containing block for `position: fixed` (canvas landed at x=298, main at 288), so `measure()` corrects each canvas by its measured offset. Don't replace with plain left/top.
 - **Never make the canvas the first child of `main`:** claude.ai sets `padding-top` (138 px) on the first child to centre the message box; taking that slot shifts both the snow and the box.
 - The page can hold two `main`s; use `card.closest('main')`.
@@ -13,7 +19,7 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - A loose ball ploughs into snow instead of hopping on top: it may climb 1.2 px per px rolled (`touchLayer`).
 - **Pushed-ball growth is fitted to films of the original** (350 px/s sweep over 84 % of the box): 16 px of snow ends at 23.4 px radius, 29 px at 27.8. Mass per px pushed = 2.1 + 0.17 × depth ahead, none on a bare box, fading out from mass 4000 to 5000 so pushing never reaches the 5300 burst.
 - **Faking the date does not control the native snow:** with `Date` set to July 2027 after load and `/new` remounted, it stayed on (a check made once at load is not excluded). The date table in its code picks greetings.
-- To compare with the original, copy its canvases into a filmstrip while dispatching synthetic `pointermove`s on `main`.
+- **To compare with the original:** in the page, wrap `performance.now` and `requestAnimationFrame` with an added offset to fast-forward (both versions catch up in one frame), dispatch synthetic pointer + mouse moves on `main`, and copy the canvases (scaled up) into a filmstrip canvas, then screenshot. Reload per version. After a jump of ~2700 s the original stalls for a few seconds and its blizzard ignores pointer moves: rig artefacts. Setting `data-mode="light"` by hand does not switch its palette, so **light mode has never been compared**.
 - `settle()` smooths the deviation from the goal profile, not raw height, or it cuts steps into the drift's rounded ends.
 - Icons go through `DOMParser`, not `innerHTML`.
 - Growth uses the full frame gap, so a hidden tab catches up on return.

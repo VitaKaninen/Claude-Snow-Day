@@ -1,16 +1,16 @@
 # Next
 
-**Asked for (user, 2026-12-23):** the winter snow on claude.ai/new available all year, even if Anthropic switches it off or stops sending its code. The user does not want to modify, share or publish their code. Sweeping must roll up a snowball, not push waves.
+**Asked for (user, 2026-12-23):** the winter snow on claude.ai/new available all year, even if Anthropic switches it off or stops sending its code; as close to the original as possible without copying its code; plus a settings window (min/max snowfall, wind, how often they change). Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.7.0 committed, nothing in progress. Snowball growth matches the original (measured in thin and deep snow).
+**State:** v0.9.1 committed, nothing in progress. Drift, ground, shading, flakes, blizzard, snowball, crumbs, snowman and throwing were each filmed beside the original and matched. Settings tested live: typing, weather changing, surviving a reload, reset.
 
-**Decision:** the user asked for a saved local copy of Anthropic's code to activate in summer. Not done: Claude does not copy it out. Our script already works without any of their code. Close remaining gaps by filming the original and tuning ours while theirs is still live.
+**Decision:** no saved copy of Anthropic's code (user asked, Claude declined); our script needs none of it.
 
-**Not checked:** the original's bottom snow was never filmed (its code only makes balls on the message box); the user has not yet confirmed how sweeping feels.
+**Not checked:** light mode against the original; how it feels to the user.
 
-**Known differences from the original:** the "Snow day, <name>?" greeting and the spark shake; more loose crumbs behind the pointer; the snow face ahead of the ball slopes back further.
+**Known differences from the original:** the "Snow day, <name>?" greeting and the spark shake (offered to the user, not answered); our shading is slightly smoother and the fold lines straighter; the underside wave of the drift is more regular.
 
 **Working facts**
 - Chrome's Tampermonkey tracks the file on disk: save, wait ~10 s, reload; `claudeSnowDay.version` shows what is running.
-- In Chrome, Claude's own snow is off and ours on.
+- In Chrome, Claude's own snow is off and ours on, settings at defaults.
 - No GitHub remote (user has not asked to publish); no `@updateURL` until there is one.
