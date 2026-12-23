@@ -20,7 +20,9 @@ Done:
 - Script time on the user's settings, share of one core: calm 56 % -> 6 %, blizzard idle 54 % -> 26 %, blizzard with the pointer moving 88 % -> 65 % (at 56 fps, was 19).
 - Greeting and spark tested live in Chrome: our snow on, off, on again, and Claude's snow on and off.
 
-**Waiting to hear:** whether v0.10.2 fixed the CPU spike in Task Manager (not rechecked there), and how the snow feels. If a blizzard is still too heavy: draw the flakes with WebGL points (drawing them is about half of a blizzard frame).
+**CPU, reported high again 2026-12-23 (v0.12.0), share of one core of 16, all processes of the program:** Chrome with one snow tab: calm 10-27 %, full blizzard 84-102 % (script itself 5 % and 34 %, pointer still). At the same time LibreWolf, the user's own browser, jumped between 5 % and 299 %, cause unknown: asked the user whether claude.ai with this script is open there. If it is, measure and optimise for Gecko.
+
+**Waiting to hear:** the LibreWolf answer above, and how the snow feels. If a blizzard is still too heavy: draw the flakes with WebGL points (drawing them is about half of a blizzard frame).
 
 **Decision:** no saved copy of Anthropic's code (user asked, Claude declined); our script needs none of it.
 
