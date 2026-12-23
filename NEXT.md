@@ -14,7 +14,7 @@
 
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.14.2 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.15.0 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
@@ -37,4 +37,4 @@ Sweeping: 37 % during, 34 % for ~3 s after (v0.12.0: 32 %, 32 %).
 **Working facts**
 - Chrome's Tampermonkey tracks the file on disk: save, wait ~10 s, reload; `claudeSnowDay.version` shows what is running.
 - In Chrome, Claude's own snow is off and ours on (left that way 2026-12-23; it was the other way round before testing). The user has their own settings saved there (localStorage; e.g. blizzard 0.5 to 5 idle min, bottom depth 200 %, flakes up to 8 px): never reset them while testing.
-- No GitHub remote (user has not asked to publish); no `@updateURL` until there is one.
+- Private repo `VitaKaninen/Claude-Snow-Day` (user, 2026-12-23); commit and push. Update lines not added yet: raw URLs of a private repo 404 for the script manager, so it needs a secret gist as in `../Forum-Stumbler/CLAUDE.md` "Releasing"; asked the user.

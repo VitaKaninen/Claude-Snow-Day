@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.14.2
+// @version     0.15.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -569,6 +569,19 @@
     weather.wind += (weather.toWind - weather.wind) * k;
   }
 
+  // Blizzard wind, px/s, minus = left: a slow random walk that keeps returning to calm, plus short gusts
+  const air = { walk: Math.random() < 0.5 ? -1 : 1, lean: 0, gust: 0, speed: 0 };
+  air.lean = air.walk;
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(Math.random() * 2 * Math.PI);
+  function stepAir(dt) {
+    const slow = Math.exp(-dt / 50), quick = Math.exp(-dt / 2.5);
+    air.walk = air.walk * slow + Math.sqrt(1 - slow * slow) * gauss();
+    air.lean += (air.walk - air.lean) * (1 - Math.exp(-dt / 8));
+    air.gust = air.gust * quick + Math.sqrt(1 - quick * quick) * gauss();
+    const steady = 95 * Math.tanh(1.3 * air.lean);
+    air.speed = steady + air.gust * (3 + 0.2 * Math.abs(steady));
+  }
+
   // Pointer gusts summed on a coarse grid that the flakes read from
   const CELL = 40;
   let airX = new Float32Array(0), airY = airX, airW = 0;
@@ -600,13 +613,13 @@
   }
 
   function stepFlakes(dt, now) {
-    stepWeather(dt);
+    stepWeather(dt); stepAir(dt);
     // A blizzard started by hand: 12 s to full strength, 6 s to stop
     calledUp = clamp(calledUp + (called ? dt / 12 : -dt / 6), 0, 1);
     const s = storm(now), power = prefs.stormPower / 100, push = prefs.gust / 100;
     const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (weather.flow + 36 * power * s ** stormCurve())));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
-    const wind = weather.wind + power * s * s * (76 + 26 * Math.sin(clock / 2.3));
+    const wind = weather.wind + power * s * s * air.speed;
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
     const windy = gusts.length > 0, lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     if (windy) blow(push);
@@ -627,9 +640,9 @@
       if (gone && Math.abs(blown) < 10) { f.x = ((f.x % area.w) + area.w) % area.w; gone = false; }
       const from = f.y + area.y, over = f.x + area.x;
       f.y = Math.max(-20, f.y + (slow + faster * f.near + f.vy) * dt);
-      if (gone || f.y > area.h || (f.y + area.y > roof && from <= box.y + 8 && overBox(over) && f.y + area.y > driftTop(over) + 3)) { enter(f, blown, slow + faster * f.near + lift); f.spent = flakes.length > want; }
+      if (gone || f.y > area.h || (f.y + area.y > roof && from <= box.y + 8 && overBox(over) && f.y + area.y > driftTop(over) + 3)) { enter(f, blown, slow + faster * f.near + lift); f.spent = Math.random() * flakes.length > want; }
     }
-    // After a storm the extra flakes fall out instead of vanishing
+    // After a storm the extra flakes fall out, while enough come back in for normal snow
     if (flakes.length > want) flakes = flakes.filter((f) => !f.spent);
     for (const g of gusts) g.power *= Math.exp(-dt / 1.05);
     gusts = gusts.filter((g) => g.power > 0.03).slice(-80);
@@ -1182,5 +1195,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
 })();
