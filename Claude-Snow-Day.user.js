@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.6.2
+// @version     0.7.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -456,7 +456,7 @@
     if (blocked || gathered * way < 0) { gathered = 0; return; }
     if (Math.abs(dy) <= Math.abs(dx) * 1.5) gathered += dx;
     if (Math.abs(gathered) < CFG.gatherAfter) return;
-    const mass = 90 + Math.min(110, deep * 10);
+    const mass = 90 + Math.min(450, deep * 15);
     pushed = newBall(x + way * 10, box.y - Math.max(0, Math.min(deep, z - 20)) - radiusOf(mass) - 2, mass);
     pushed.vx = way * mouse.speed;
     pushed.rest = true;
@@ -540,9 +540,12 @@
     const roll = Math.abs(dx);
     if (b === held) { if (roll > 0.02 && b.mass < CFG.maxMass) b.mass += layer.take(b.x - ox, b.r * 0.8, roll * 0.22); return false; }
     if (roll > 0.02 && Math.abs(b.vx) > 25) {
-      const ahead = layer.at(b.x - ox + Math.sign(dx) * (b.r + 2));
-      b.mass += layer.take(b.x - ox, b.r, roll * 4 / b.r * Math.max(0, 1 - b.mass / 6000));
-      if (b === pushed) b.mass += roll * (6.5 - 4 * Math.min(1, ahead / 7)) * Math.max(0, 1 - b.mass / 3200);
+      const got = layer.take(b.x - ox, b.r, roll * 4 / b.r * Math.max(0, 1 - b.mass / 6000));
+      if (b !== pushed) b.mass += got;
+      else {
+        const ahead = layer.at(clamp(b.x - ox + Math.sign(dx) * (b.r + 30), 0, layer.w - 1));
+        b.mass += roll * Math.min(1, ahead / 4) * (2.1 + 0.17 * Math.min(ahead, 60)) * clamp((5000 - b.mass) / 1000, 0, 1);
+      }
     }
     if (b !== pushed) { b.vx *= Math.exp(-2.6 * dt); if (Math.abs(b.vx) < 5) b.vx = 0; }
     if (b.mass >= CFG.maxMass) { burst(b); return true; }
