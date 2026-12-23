@@ -25,4 +25,6 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - Icons go through `DOMParser`, not `innerHTML`.
 - Growth uses the full frame gap, so a hidden tab catches up on return.
 - Debug from the console: `claudeSnowDay.skip(900)` adds 15 minutes of snow; `claudeSnowDay.state`.
-- Not copied: the native "Snow day, <name>?" greeting and the spark shake.
+- **Greeting:** `greet()` edits the greeting's text node (`[data-new-page-greeting-text]`, else large text beside an icon above the box) and `ungreet()` puts the page's own back. Never replace the node: React keeps a reference to it. Name comes from the account button's avatar label, else the greeting's last comma part, else "Snow day?".
+- **Spark:** measured from the original: each click on it turns the svg's wrapper 0, -18, 15, -11, 6, 0 degrees over 600 ms, ease-in-out; no hover or idle movement, and clicks have no effect on the snow. Claude's page does not do it while its snow is off.
+- claude.ai cannot be scripted in the built-in browser pane; test in Chrome. In Chrome, script output holding class names or a version string gets blocked by the tool's filter: return sizes and tag names.

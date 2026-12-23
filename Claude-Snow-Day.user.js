@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.10.2
+// @version     0.11.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -416,6 +416,44 @@
     Object.assign(button.style, { display: 'block', left: `${Math.round(left - 32)}px`, top: `${Math.round(area.y + 8)}px`, color: isDark() ? '#e8e6e0' : '#3d3d3a' });
   }
 
+  // ---- greeting and spark
+
+  let greeting = null, greeted = '', greetedOver = '';
+  // The page's big greeting: by its own marker, else large text beside an icon above the box
+  function findGreeting(search) {
+    const named = host.querySelector('[data-new-page-greeting-text]');
+    if (named || !search) return named;
+    const top = card.getBoundingClientRect().top;
+    return [...host.querySelectorAll('span, h1, h2, div')].find((e) => !e.children.length && e.textContent.trim() && e.parentElement.querySelector('svg') &&
+      parseFloat(getComputedStyle(e).fontSize) >= 22 && e.offsetWidth && e.getBoundingClientRect().bottom <= top + 4) || null;
+  }
+  // From the account button, else from the end of the page's own greeting
+  function userName(text) {
+    const label = document.querySelector('nav button[aria-haspopup] [role="img"][aria-label]')?.ariaLabel?.trim();
+    return label || text.match(/,\s*([^,?!.]+)[?!.]?\s*$/)?.[1].trim() || '';
+  }
+  // Swap in the snow greeting, keeping the page's own to put back
+  function greet(search) {
+    if (!greeting?.isConnected) greeting = findGreeting(search);
+    if (!greeting || (greeted && greeting.textContent === greeted)) return;
+    const text = greeting.firstChild;
+    if (text?.nodeType !== 3 || greeting.childNodes.length > 1) return;
+    greetedOver = text.data;
+    const name = userName(greetedOver);
+    text.data = greeted = name ? `Snow day, ${name}?` : 'Snow day?';
+  }
+  function ungreet() {
+    if (greeting?.isConnected && greeted && greeting.textContent === greeted && !nativeIsOn()) greeting.firstChild.data = greetedOver;
+    greeting = null; greeted = '';
+  }
+  // A click on the spark beside the greeting wobbles it
+  function shakeSpark(e) {
+    const row = running && greeting?.parentElement, svg = row && row.querySelector('svg');
+    if (!svg) return;
+    const spark = svg.parentElement === row ? svg : svg.parentElement;
+    if (spark.contains(e.target)) spark.animate({ rotate: ['0deg', '-18deg', '15deg', '-11deg', '6deg', '0deg'] }, { duration: 600, easing: 'ease-in-out' });
+  }
+
   // ---- mounting and measuring
 
   function mount() {
@@ -437,6 +475,7 @@
 
   function unmount() {
     drop();
+    ungreet();
     pushed = null;
     back?.remove(); front?.remove();
     back = front = null;
@@ -1002,6 +1041,7 @@
     if (gap < (busy ? 12 : 30)) return;
     last = now;
     if (!measure()) { check(); return; }
+    greet(false);
     const dt = Math.min(0.05, gap / 1000), slow = Math.min(7200, gap / 1000);
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
@@ -1025,6 +1065,7 @@
       if (!back?.isConnected || !front?.isConnected || !host?.contains(card)) { unmount(); mount(); }
       const want = isDark() ? DARK : LIGHT;
       if (want !== look) { look = want; makeArt(); }
+      greet(true);
       if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
     } else if (running || back) { running = false; unmount(); }
     if (panel && !here) toggleSettings();
@@ -1072,6 +1113,7 @@
   }, true);
 
   addEventListener('mouseup', drop, true);
+  addEventListener('click', shakeSpark, true);
   addEventListener('blur', drop);
   for (const type of ['keydown', 'wheel', 'pointerdown', 'focus']) addEventListener(type, () => { lastInput = performance.now(); }, { passive: true, capture: true });
   addEventListener('resize', () => { if (performance.now() - lastLayout > 100) check(); });

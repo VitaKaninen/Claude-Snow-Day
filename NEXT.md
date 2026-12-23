@@ -5,14 +5,15 @@
 2. A settings window: min/max snowfall, wind and similar, and how often they change.
 3. Less CPU use (reported a spike after v0.9.1).
 
+4. The "Snow day, <name>?" greeting and the shaking spark.
+
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.10.2 committed, nothing in progress. All three done:
+**State:** v0.11.0 committed, nothing in progress. All four done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
 - Settings window (right-click our snowflake button) tested live: typing, changing weather, surviving a reload, reset.
 - Script time on the user's settings, share of one core: calm 56 % -> 6 %, blizzard idle 54 % -> 26 %, blizzard with the pointer moving 88 % -> 65 % (at 56 fps, was 19).
-
-**Asked the user, not answered:** whether to add the "Snow day, <name>?" greeting and the shaking spark logo. Do not start unasked.
+- Greeting and spark tested live in Chrome: our snow on, off, on again, and Claude's snow on and off.
 
 **Waiting to hear:** whether v0.10.2 fixed the CPU spike in Task Manager (not rechecked there), and how the snow feels. If a blizzard is still too heavy: draw the flakes with WebGL points (drawing them is about half of a blizzard frame).
 
@@ -20,7 +21,7 @@ Sweeping must roll up a snowball, never push waves or leave spikes.
 
 **Not checked:** light mode against the original; small thrown balls breaking on hard landings (`BREAK_SPEED` 560) were not filmed again after the change.
 
-**Known differences from the original:** the greeting and spark above; our shading is slightly smoother and the fold lines straighter; the underside wave of the drift is more regular.
+**Known differences from the original:** on page load the usual greeting can show for up to 0.5 s before ours; our shading is slightly smoother and the fold lines straighter; the underside wave of the drift is more regular.
 
 **Working facts**
 - Chrome's Tampermonkey tracks the file on disk: save, wait ~10 s, reload; `claudeSnowDay.version` shows what is running.
