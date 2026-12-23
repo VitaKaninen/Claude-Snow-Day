@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.1.0
+// @version     0.2.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can plough, snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -74,7 +74,9 @@
       const k = 1 - Math.exp(-dt / seconds);
       for (let i = 0; i < this.w; i++) { const g = goal(i); if (this.h[i] < g) this.h[i] += (g - this.h[i]) * k; }
     }
-    disturb(a, b) { for (let i = Math.max(0, Math.floor(a - 12)); i <= Math.min(this.w - 1, b + 12); i++) this.loose[i] = 1; }
+    disturb(a, b) {
+      for (let i = Math.max(0, Math.floor(a - 34)); i <= Math.min(this.w - 1, b + 34); i++) this.loose[i] = Math.max(this.loose[i], 1 - Math.max(0, a - i, i - b) / 35);
+    }
     add(x, mass, spread) {
       const a = Math.max(0, Math.ceil(x - spread)), b = Math.min(this.w - 1, Math.floor(x + spread));
       if (b < a) return;
@@ -102,10 +104,10 @@
       if (from < 0) return;
       const to = loose.findLastIndex((v) => v > 0), passes = Math.min(16, Math.round(dt * 600));
       for (let p = 0; p < passes; p++) for (let i = from; i < Math.min(to, w - 1); i++) {
-        const m = (h[i] - h[i + 1]) * 0.24 * Math.min(1, loose[i] * 1.5, loose[i + 1] * 1.5);
+        const m = (h[i] - h[i + 1]) * 0.24 * Math.min(loose[i], loose[i + 1]);
         h[i] -= m; h[i + 1] += m;
       }
-      for (let i = from; i <= to; i++) loose[i] = Math.max(0, loose[i] - dt * 1.1);
+      for (let i = from; i <= to; i++) loose[i] = loose[i] < 0.01 ? 0 : loose[i] * Math.exp(-1.6 * dt);
       if (shoulders) for (let i = 0; i < Math.min(80, w / 2); i++) {
         const cap = 14 * Math.sqrt(i + 1);
         h[i] = Math.min(h[i], cap); h[w - 1 - i] = Math.min(h[w - 1 - i], cap);
@@ -247,11 +249,12 @@
       const c = canvas(1, 1);
       c.ariaHidden = 'true';
       c.dataset.claudeSnowDay = '';
-      c.style.cssText = `position:fixed;left:0;top:0;pointer-events:none;${z}`;
+      c.style.cssText = `position:fixed;left:0;top:0;padding:0!important;margin:0!important;pointer-events:none;${z}`;
       return c;
     };
     back = make(''); front = make('z-index:3;');
-    host.prepend(back);
+    // Never the first child: claude.ai pads whatever that is
+    if (host.firstElementChild) host.firstElementChild.after(back); else host.append(back);
     host.append(front);
     look = isDark() ? DARK : LIGHT;
     makeArt();

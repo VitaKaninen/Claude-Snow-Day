@@ -6,6 +6,8 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - **Stands aside for the native snow.** `button[aria-label="Turn snow off"]` present = native snow is running → script idles and hides its button. Label "Turn snow on" or no button → script runs. The labels are English only.
 - **Native timings matched:** 10 px coat (tau 38 s), deep drift ~78 px (tau 360 s), ground snow from 600 s on the page (tau 1080 s) to ~22 % of page height, wind/storm after 5 idle minutes. All in `CFG`.
 - `main` on claude.ai is a containing block for `position: fixed` (canvas landed at x=298, main at 288), so `measure()` corrects each canvas by its measured offset. Don't replace with plain left/top.
+- **Never make the canvas the first child of `main`:** claude.ai sets `padding-top` (138 px) on the first child to centre the message box; taking that slot shifts both the snow and the box.
+- The page can hold two `main`s; use `card.closest('main')`.
 - Icons go through `DOMParser`, not `innerHTML`.
 - Growth uses the full frame gap, so a hidden tab catches up on return.
 - Debug from the console: `claudeSnowDay.skip(900)` adds 15 minutes of snow; `claudeSnowDay.state`.
