@@ -16,11 +16,32 @@
 
 9. Bottom snow must form drifts and piles in wind instead of evening out; good looks matter, realism does not, and the amount of snow may be changed for it (v0.18.0, slab model).
 
-Sweeping must roll up a snowball, never push waves or leave spikes.
+On the message box, sweeping must roll up a snowball, never push waves or leave spikes.
 
-10. Bottom snow that acts like snow: packs down from above and stays dented, is flung up from below and lands again, never springs back or gets destroyed (v0.21.0). Rejected before it: pushing it like a liquid, with left-drag balls and right-drag digging (v0.19.0, commit 6624e93), and packing down to 45 % (v0.21.0: too deep, springy). Now 10 %, remembered per column, new snow packs separately, tossed snow is loose again (v0.22.0). Fast sweeps flatten the snow instead of raising waves: moving lumps slide and scatter before they settle (v0.23.0). Slow movement only packs or pushes level, lifting slowly does nothing, only fast movement throws (v0.24.0, setting "Mouse speed that throws snow"). Snow is solid: cut walls stand, flings tear out chunks that break on landing, a slow push heaps snow like a shovel, packed snow resists it, only wind makes snow flow (v0.25.0).
+10. Bottom snow that acts like real snow (v0.21.0 to v0.25.0, all on 2026-12-25). Rules and reasons: `CLAUDE.md`, "Bottom snow acts like real snow".
 
-**State:** v0.25.0 committed (item 10; tested with scripted mouse moves on the local test page only, not on claude.ai), nothing in progress; waiting to hear how it feels (packing 10 %, throwing force, whether 900 px/s suits the user's hand, chunk size, lumpiness after sweeps: crests 14-30 px, were 6-11 in v0.24.0) and how the drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+## Handoff, 2026-12-25 (v0.25.0, commit f5e1b36, pushed)
+
+**The user's words, by round:**
+- Pressing from above dents the snow, coming from below flings it, none is destroyed unless pushed offscreen; it is not a liquid.
+- No bounce; packs 10 %, remembered; new snow on top packs separately; tossed snow is loose again.
+- Fast drags knock peaks over instead of raising waves; moving snow slides and scatters before it sticks.
+- Slow movement packs or pushes level, only fast movement flings; sideways counts only at a shallow angle.
+- From real snow: cut walls stand, even 20 ft, until broken; hands make chunks, not powder; no powder puff; flings take out much more, in larger chunks plus small pieces, which may break on landing; a slow push heaps snow in front, packed snow resists; only wind makes snow flow.
+
+**Done:** all of it, in v0.25.0. **Rejected, do not rebuild:** pushing like a liquid with left-drag balls and right-drag digging (v0.19.0, commit 6624e93); packing down to 45 % (v0.21.0).
+
+**Last question to the user:** none open. Asked "make it more realistic", Claude said a concrete "X does Y, real snow does Z" works far better; the user answered with the last round above.
+
+**Nothing in progress. Waiting to hear** how v0.25.0 feels. Offered: chunks that break up finer if sweeps leave it too bumpy.
+
+**Not tested:** claude.ai itself (only scripted moves on the local test page, `test/sweep.js`); the user's own 200 % bottom depth; light mode chunks; CPU use with chunks flying in real time.
+
+**Known in v0.25.0:** fast sweeps leave crests of 14-30 px (6-13 px in v0.23.0/v0.24.0); part of a straight-up fling falls back into its hole; hard back-and-forth sweeping pushes ~4 % of the snow off the page.
+
+**Where to tune:** `CFG.packing`; `throwSpeed` setting (900 px/s is a guess); chunk size and share in `plowGround`; breaking in `shatter`; sliding distance `drag` in `land`; pile height in `shovel`; slope of broken snow in `crumble`.
+
+**Older, still open:** how the wind drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
