@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.16.1
+// @version     0.17.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -389,7 +389,13 @@
       prefs = { ...DEFAULTS };
       applyPrefs(); toggleSettings(); toggleSettings();
     };
-    panel.append(el('div', 'font-size:15px;font-weight:600', 'Claude Snow Day'));
+    // Stays in view while the settings scroll
+    const cross = el('button', 'width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:#cdd6f4;font:20px/1 system-ui,sans-serif;cursor:pointer', '\u00d7');
+    cross.title = cross.ariaLabel = 'Close';
+    cross.onmouseenter = () => { cross.style.background = '#45475a'; };
+    cross.onmouseleave = () => { cross.style.background = 'transparent'; };
+    cross.onclick = toggleSettings;
+    panel.append(el('div', 'position:sticky;top:-14px;z-index:1;display:flex;align-items:center;justify-content:space-between;margin:-14px -16px 0;padding:10px 10px 6px 16px;background:#1e1e2e;font-size:15px;font-weight:600', '', el('span', '', 'Claude Snow Day'), cross));
     const blizzard = el('button', plain), pile = el('button', plain, 'Add 10 minutes of snow');
     const label = () => { blizzard.textContent = called ? 'Stop the blizzard' : 'Start a blizzard now'; };
     label();
