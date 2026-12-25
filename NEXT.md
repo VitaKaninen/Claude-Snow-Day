@@ -12,9 +12,11 @@
 
 7. Blizzard that really starts by itself, script stopping when the monitor is off, smaller empty strip at the top (v0.14.0: quicker build-up with own times, "Stop everything after" and "Empty strip at the top" settings, both defaulting to the old behaviour).
 
+8. Wind blows the lying snow around, peaks first, off the page downwind (v0.16.0, "Blown around by wind" setting).
+
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-**State:** v0.15.1 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.16.0 committed, nothing in progress. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
@@ -35,6 +37,6 @@ Sweeping: 37 % during, 34 % for ~3 s after (v0.12.0: 32 %, 32 %).
 **Known differences from the original:** on page load the usual greeting can show for up to 0.5 s before ours; bottom snow folds follow the original at 100 % depth but look different when the depth setting is raised; the underside wave of the drift is more regular.
 
 **Working facts**
-- Chrome's Tampermonkey tracks the file on disk: save, wait ~10 s, reload; `claudeSnowDay.version` shows what is running.
+- Chrome's Tampermonkey no longer reads the file from disk (2026-12-25, still 0.15.1 after a save; probably reinstalled from GitHub): push, then the user updates it. `claudeSnowDay.version` shows what is running.
 - In Chrome, Claude's own snow is off and ours on (left that way 2026-12-23; it was the other way round before testing). The user has their own settings saved there (localStorage; e.g. blizzard 0.5 to 5 idle min, bottom depth 200 %, flakes up to 8 px): never reset them while testing.
 - Public repo `VitaKaninen/Claude-Snow-Day` (user, 2026-12-23), the update channel: `@updateURL` points at raw `main`, so commit and push every version bump.

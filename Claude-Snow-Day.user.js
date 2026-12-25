@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.15.1
+// @version     0.16.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -36,14 +36,14 @@
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
     sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, strip: 44,
     storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0,
-    driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100,
+    driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
   const FIELDS = [
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
     ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Pushed by the pointer', '%', 0, 500, 'gust'], ['Empty strip at the top', 'px', 0, 300, 'strip']],
     ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
-    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed']],
+    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour']],
   ];
   function readPrefs() {
     let saved = {};
@@ -111,6 +111,17 @@
       let sum = 0;
       for (let i = a; i <= b; i++) sum += 1 - ((i - x) / (spread + 1)) ** 2;
       for (let i = a; i <= b; i++) this.h[i] += mass * (1 - ((i - x) / (spread + 1)) ** 2) / sum;
+    }
+    // Add or remove a smooth low mound without loosening the snow; returns the mass moved
+    shift(x, mass, spread, floor) {
+      const a = Math.max(0, Math.ceil(x - spread)), b = Math.min(this.w - 1, Math.floor(x + spread));
+      let sum = 0, moved = 0;
+      for (let i = a; i <= b; i++) sum += 1 - ((i - x) / (spread + 1)) ** 2;
+      for (let i = a; i <= b; i++) {
+        const want = mass * (1 - ((i - x) / (spread + 1)) ** 2) / sum, by = floor ? Math.max(want, Math.min(0, floor[i] - this.h[i])) : want;
+        this.h[i] += by; moved += by;
+      }
+      return moved;
     }
     cutTo(i, depth) {
       if (!this.has(i) || this.h[i] <= depth) return 0;
@@ -197,7 +208,7 @@
   function findRoom() {
     if (!host || host.scrollTop > 10) return;
     const before = JSON.stringify(controls);
-    controls = [...document.querySelectorAll('button, a')].map((e) => e.getBoundingClientRect())
+    controls = [...document.querySelectorAll('button, a')].filter((e) => !panel?.contains(e)).map((e) => e.getBoundingClientRect())
       .filter((r) => r.width > 1 && r.left >= area.x && r.right <= area.x + area.w && r.bottom > floorY() - 200 && r.bottom <= floorY() && r.width < area.w * 0.6)
       .map((r) => ({ l: r.left - area.x - 14, r: r.right - area.x + 14, room: Math.max(0, floorY() - r.bottom - 4) }));
     if (JSON.stringify(controls) !== before) shapesTurn++;
@@ -625,6 +636,7 @@
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
     const windy = gusts.length > 0, lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     if (windy) blow(push);
+    airflow = wind;
     for (const f of flakes) {
       let gx = 0, gy = 0;
       if (windy) {
@@ -678,14 +690,51 @@
     }
   }
 
+  // Wind strips the crests, tallest and least sheltered first, and carries the snow off in lumps
+  let airflow = 0;
+  function scour(layer, ox, baseY, floor, dt) {
+    const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
+    if (force <= 0) return;
+    const { h, w } = layer, k = Math.min(0.45, 12 * dt);
+    let before = h[0];
+    for (let i = 1; i < w - 1; i++) { const was = h[i]; h[i] += k * (before - 2 * was + h[i + 1]); before = was; }
+    h[0] = h[1]; h[w - 1] = h[w - 2];
+    if (layer === drift) for (let i = 0; i < Math.min(80, w / 2); i++) {
+      const cap = 9.5 * Math.sqrt(i + 0.5);
+      h[i] = Math.min(h[i], cap); h[w - 1 - i] = Math.min(h[w - 1 - i], cap);
+    }
+    layer.torn = (layer.torn || 0) + 1.4 * force * w * ease(4, 40, layer.peak()) * dt;
+    if (layer.torn < 45) return;
+    const odds = new Float64Array(w), peak = layer.peak();
+    let line = 0, total = 0;
+    for (let n = 0; n < w; n++) {
+      const i = way > 0 ? n : w - 1 - n;
+      line = Math.max(h[i], line - 0.25);
+      total += Math.max(0, (h[i] - floor[i]) / peak) ** 3 * (h[i] > line - 1 ? 1 : 0.04);
+      odds[n] = total;
+    }
+    if (total <= 0) { layer.torn = 0; return; }
+    for (; layer.torn >= 45; layer.torn -= 45) {
+      const pick = Math.random() * total, n = odds.findIndex((v) => v >= pick), i = way > 0 ? n : w - 1 - n;
+      const top = baseY - h[i], got = -layer.shift(i, -45, 30, floor);
+      if (got < 4 || crumbs.length >= CFG.maxCrumbs) continue;
+      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.3, 1), vy: -rand(40, 170), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2) });
+    }
+  }
+
+  // The wind leaves a thin layer on the ground
+  let thin = new Float64Array(0);
+  function bare() { return thin.length === ground.w ? thin : (thin = new Float64Array(ground.w).fill(3)); }
+
   function stepCrumbs(dt) {
     crumbs = crumbs.filter((p) => {
       p.t += dt;
       const above = p.y;
-      p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt;
+      if (p.ride) { p.vy += 130 * dt; p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt); }
+      else { p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt; }
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
-      if (p.y >= groundTop(p.x)) { if (ground.has(p.x - area.x)) ground.add(p.x - area.x, Math.min(p.m, 40), 26); return false; }
+      if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride) drift.shift(p.x - box.x, p.m, 34); else drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
+      if (p.y >= groundTop(p.x)) { if (p.ride && ground.has(p.x - area.x)) ground.shift(p.x - area.x, p.m, 34); else if (ground.has(p.x - area.x)) ground.add(p.x - area.x, Math.min(p.m, 40), 26); return false; }
       return p.x > area.x - 40 && p.x < area.x + area.w + 40 && p.t < 8;
     });
   }
@@ -1104,7 +1153,7 @@
     if (resting(now)) { asleep = true; return; }
     requestAnimationFrame(frame);
     const gap = now - last;
-    const busy = held || crumbs.length || gusts.length || now - lastBusy < 1500;
+    const busy = held || crumbs.some((p) => !p.ride) || gusts.length || now - lastBusy < 1500;
     if (gap < (busy ? 12 : 30)) return;
     last = now;
     if (!measure()) { check(); return; }
@@ -1116,7 +1165,9 @@
     drift.settle(dt, true, goals().drift); ground.settle(dt, false, goals().ground); clearControls(dt);
     drift.cave(dt, tossFrom(box.x, box.y)); ground.cave(dt, tossFrom(area.x, floorY()));
     if (pushed && !stillPushing()) pushed = null;
-    stepFlakes(dt, now); stepCrumbs(dt); stepBalls(dt);
+    stepFlakes(dt, now);
+    scour(drift, box.x, box.y, goals().coat, dt); scour(ground, area.x, floorY(), bare(), dt);
+    stepCrumbs(dt); stepBalls(dt);
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3))) lastBusy = now;
     draw();
   }
