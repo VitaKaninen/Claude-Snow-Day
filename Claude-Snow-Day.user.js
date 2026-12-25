@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.18.0
+// @version     0.18.1
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -737,10 +737,31 @@
   // Wind piles the bottom snow into drifts: slabs hop downwind and stay in the shelter behind crests
   const STEP = 4;
   let sheltered = null;
+  // Moved snow waits here per cell and reaches the surface blurred and slowly, or every hop shows as jitter
+  function waiting() { const n = Math.ceil(ground.w / STEP); return ground.wait?.length === n ? ground.wait : (ground.wait = new Float64Array(n)); }
+  function hold(x, mass) {
+    const wait = waiting(), c = x / STEP | 0;
+    for (let k = -4; k <= 4; k++) wait[clamp(c + k, 0, wait.length - 1)] += mass / STEP / 9;
+  }
+  function surface(dt) {
+    const wait = waiting(), n = wait.length, { h, w } = ground, part = 1 - Math.exp(-dt / 2), even = Math.min(1, 3 * dt);
+    if (!wait.some((v) => Math.abs(v) > 0.001)) return;
+    let soft = wait;
+    for (let p = 0; p < 2; p++) {
+      const from = soft;
+      soft = from.map((_, c) => { let s = 0; for (let k = -4; k <= 4; k++) s += from[clamp(c + k, 0, n - 1)]; return s / 9; });
+    }
+    for (let c = 0; c < n; c++) wait[c] += (soft[c] - wait[c]) * even - soft[c] * part;
+    for (let i = 0; i < w; i++) {
+      const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0;
+      h[i] = Math.max(0, h[i] + part * mix(soft[c], soft[Math.min(n - 1, c + 1)], u - c));
+    }
+  }
   function pile(dt) {
+    surface(dt);
     const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
     if (force <= 0 || ground.peak() < 6) return;
-    const { h, w } = ground, n = Math.ceil(w / STEP), goal = goals().ground, { room } = goals();
+    const { h, w } = ground, wait = waiting(), n = wait.length, goal = goals().ground, { room } = goals();
     const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), line = new Float64Array(n);
     let mass = 0, want = 0, most = 0;
     for (let i = 0; i < w; i++) { mass += h[i]; want += goal[i]; most = Math.max(most, goal[i]); }
@@ -756,6 +777,7 @@
       low[c] = Math.max(3, bed * (0.55 + 0.7 * noise(a / 170 - clock / 200, 57)));
     }
     const was = cell.slice();
+    for (let c = 0; c < n; c++) cell[c] += wait[c];
     let top = 0;
     for (let k = 0; k < n; k++) { const c = way > 0 ? k : n - 1 - k; top = Math.max(cell[c], top - lee * STEP); line[c] = top; }
     const hidden = (c) => line[c] > cell[c] + 1;
@@ -780,12 +802,9 @@
       const d = cell[c] - cell[c + 1], m = Math.sign(d) * Math.max(0, Math.abs(d) - steep * STEP) * slide;
       cell[c] -= m; cell[c + 1] += m;
     }
-    for (let i = 0; i < w; i++) {
-      const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, e = Math.min(n - 1, c + 1);
-      h[i] = Math.max(0, h[i] + mix(cell[c] - was[c], cell[e] - was[e], u - c));
-    }
-    const k = Math.min(0.4, 14 * dt);
-    for (let p = 0; p < 2; p++) for (let i = 1, before = h[0]; i < w - 1; i++) { const old = h[i]; h[i] += k * (before - 2 * old + h[i + 1]); before = old; }
+    for (let c = 0; c < n; c++) wait[c] = cell[c] - was[c];
+    const k = Math.min(0.4, 4 * dt);
+    for (let i = 1, before = h[0]; i < w - 1; i++) { const old = h[i]; h[i] += k * (before - 2 * old + h[i + 1]); before = old; }
     // Swept snow slumps back toward the drifts, not toward the calm shape
     if (ground.form?.length !== w) ground.form = h.slice();
     for (let i = 0; i < w; i++) ground.form[i] += (h[i] - ground.form[i]) * Math.min(1, dt / 4);
@@ -797,8 +816,9 @@
       let i = -1;
       for (let tries = 0; tries < 12 && i < 0; tries++) { const j = Math.random() * w | 0; if (!sheltered(j) && Math.random() < (h[j] / limit) ** 3) i = j; }
       if (i < 0 || h[i] < bed + 4 || crumbs.length >= CFG.maxCrumbs) continue;
-      const y = floorY() - h[i], got = -ground.shift(i, -45, 30);
-      crumbs.push({ x: area.x + i, y: y - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -rand(8, 42), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true });
+      const y = floorY() - h[i];
+      hold(i, -45);
+      crumbs.push({ x: area.x + i, y: y - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -rand(8, 42), m: 45, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true });
     }
   }
 
@@ -807,7 +827,7 @@
     const i = p.x - area.x;
     if (!ground.has(i)) return false;
     if (p.ride && p.t < 6 && sheltered && !sheltered(i) && Math.random() < 0.5) { p.y = groundTop(p.x) - 2; p.vy = -rand(8, 30); return true; }
-    if (p.ride) ground.shift(i, p.m, 34); else ground.add(i, Math.min(p.m, 40), 26);
+    if (p.ride) hold(i, p.m); else ground.add(i, Math.min(p.m, 40), 26);
     return false;
   }
 

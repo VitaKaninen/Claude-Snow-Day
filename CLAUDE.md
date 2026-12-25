@@ -47,6 +47,7 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
   - `bed` (solid layer under deep snow) and slopes that steepen with depth: without them 200 % depth makes two page-high walls.
   - `cap`/`low` wander along the page and in time, or full drifts get flat tops and flat floors. A slab with no room under the cap is dropped, or crests spike to 460 px beside the gap at Recents.
   - `form` (the drifts' shape) is what `settle()` returns swept snow to; the calm goal would flatten the drifts.
+  - Never write moved snow straight into `ground.h`: it goes into `wait` (cells) and `surface()` lets it out blurred, over ~2 s, or every ripple wriggles (user, 2026-12-25). Jitter went from 0.44 to 0.004 px per frame.
   - Measured over 18-20 min of blizzard: 100 % depth mean ~102, peaks 150-200 px; 200 % mean ~195, peaks 290-355; +0.8 ms per frame.
 - `findRoom` skips our own panel, or opening the settings melts the bottom-right snow.
 - **Test without the script manager:** preview `snow-test` (`test/serve.py`), page `/new?step`: `step(seconds)` runs time by hand, so minutes take seconds (about 80 s of blizzard per call before the tool times out). The pane draws no frames when hidden; `?step` works anyway. `claudeSnowDay.CFG.maxFlakes = 0` makes it ~30x real time (keep a call under ~700 s of snow). Wait 2 s of real time first: the check that finds the controls runs on a real timer.
