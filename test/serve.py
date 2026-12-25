@@ -16,6 +16,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path in ('/', '/new'): kind, body = 'text/html', PAGE.encode('utf-8')
         elif path == '/script.js':
             with open(os.path.join(ROOT, 'Claude-Snow-Day.user.js'), 'rb') as f: kind, body = 'text/javascript', f.read()
+        elif path == '/sweep.js':
+            with open(os.path.join(ROOT, 'test', 'sweep.js'), 'rb') as f: kind, body = 'text/javascript', f.read()
         else: self.send_error(404); return
         self.send_response(200); self.send_header('Content-Type', kind + '; charset=utf-8'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass

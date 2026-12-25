@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.22.0
+// @version     0.23.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -87,7 +87,7 @@
       this.cutGoal = new Float64Array(this.w).fill(Infinity);
       this.fall = new Float64Array(this.w);
       this.raw = new Float64Array(this.w);
-      this.hold = new Float64Array(this.w).fill(2.2); // steepest slope: packed 2.2, fallen snow down to 1
+      this.hold = new Float64Array(this.w).fill(2.2); // steepest slope: packed 2.2, fallen snow down to 0.6
       this.firm = new Float64Array(this.w); // height of the packed snow, under the loose snow
       this.seed = seed;
     }
@@ -178,9 +178,11 @@
         const x = mix(x0, x1, s / n), z = mix(z0, z1, s / n);
         if (x < -radius || x > w + radius) continue;
         if (down > 0 || across > up) this.press(x, z, radius);
+        // What sticks up above its surroundings gets knocked over
+        const level = side > 0 ? this.mean(x, 90) : Infinity, knock = Math.min(1, side / 8);
         for (let i = Math.max(0, Math.ceil(x - radius)); i <= Math.min(w - 1, x + radius); i++) {
           const low = Math.max(2, z - Math.sqrt(radius ** 2 - (i - x) ** 2));
-          const got = this.lift(i, Math.min(h[i] - low, up * 1.2 + side * 0.4));
+          const got = this.lift(i, Math.min(h[i] - low, up * 1.2 + side * 0.4 + Math.max(0, h[i] - level) * knock));
           if (got > 0) out.set(i, (out.get(i) || 0) + got);
         }
       }
@@ -198,7 +200,7 @@
       if (!this.check) return;
       let [a, b] = this.check, moved = 0;
       const { h, raw, hold } = this;
-      for (let p = Math.min(12, Math.ceil(dt * 360)); p > 0; p--) for (let i = a; i <= b; i++) {
+      for (let p = Math.min(24, Math.ceil(dt * 720)); p > 0; p--) for (let i = a; i <= b; i++) {
         const d = h[i] - h[i + 1], m = Math.sign(d) * Math.max(0, Math.abs(d) - Math.min(hold[i], hold[i + 1])) * 0.3 + d * 0.16 * Math.min(raw[i], raw[i + 1]);
         if (m > 0) h[i + 1] += this.lift(i, m); else if (m < 0) h[i] += this.lift(i + 1, -m);
         moved = Math.max(moved, Math.abs(m));
@@ -254,6 +256,11 @@
         const cap = 11.5 * Math.sqrt(i + 3);
         h[i] = Math.min(h[i], cap); h[w - 1 - i] = Math.min(h[w - 1 - i], cap);
       }
+    }
+    mean(x, reach) {
+      let sum = 0, n = 0;
+      for (let i = Math.max(0, Math.ceil(x - reach)); i <= Math.min(this.w - 1, x + reach); i += 4) { sum += this.h[i]; n++; }
+      return n ? sum / n : 0;
     }
     near(x, reach) {
       let m = 0;
@@ -893,11 +900,28 @@
     let c = i;
     for (let d = 0; d < ground.w && !free(c); d += 8) c = free(i - d) ? i - d : i + d;
     if (!ground.has(c)) c = i;
-    const spread = clamp(Math.sqrt(mass) * 2.6, 9, 34);
+    const spread = clamp(Math.sqrt(mass) * 4, 24, 44);
     ground.shift(c, mass, spread);
-    for (let j = Math.max(0, Math.ceil(c - spread)); j < Math.min(ground.w, c + spread); j++) ground.hold[j] = Math.max(1, ground.hold[j] - mass / spread * 0.1);
+    for (let j = Math.max(0, Math.ceil(c - spread)); j < Math.min(ground.w, c + spread); j++) ground.hold[j] = Math.max(0.6, ground.hold[j] - mass / spread * 0.1);
     ground.shaped = true;
     ground.touch(c - spread, c + spread, 0.3);
+  }
+
+  // A lump slides over the lying snow, downhill if it can, and settles once it is slow and not on a slope or a crest
+  function slide(p, dt) {
+    p.slid += dt;
+    const i = p.x - area.x, slope = (ground.at(clamp(i + 9, 0, ground.w - 1)) - ground.at(clamp(i - 9, 0, ground.w - 1))) / 18;
+    p.vx = (p.vx - slope * 900 * dt) * Math.exp(-p.drag * dt);
+    p.x += p.vx * dt;
+    const c = p.x - area.x;
+    if (!ground.has(c)) return false;
+    p.y = groundTop(p.x) - p.r * 0.5;
+    const flat = Math.abs(slope) < 0.4 && ground.at(c) < ground.mean(c, 60) + 5;
+    // It wears away on level snow, so lumps moving together leave a thin layer, not a heap
+    if (flat && p.m > 4) { const worn = p.m * Math.min(0.5, 2.5 * dt); p.m -= worn; p.r *= Math.sqrt(p.m / (p.m + worn)); settleAt(c, worn); }
+    if (!(flat && Math.abs(p.vx) < 35) && p.slid < 2.5) return true;
+    settleAt(c, p.m);
+    return false;
   }
 
   // A wind-blown lump reaches the bottom snow: it stays in shelter, else it may bounce on
@@ -905,13 +929,16 @@
     const i = p.x - area.x;
     if (!ground.has(i)) return false;
     if (p.ride && p.t < 6 && sheltered && !sheltered(i) && Math.random() < 0.5) { p.y = groundTop(p.x) - 2; p.vy = -rand(8, 30); return true; }
-    if (p.ride) hold(i, p.m); else settleAt(i, p.m);
-    return false;
+    if (p.ride) { hold(i, p.m); return false; }
+    // Moving snow does not stick: it scatters and slides on
+    p.vx += rand(-0.3, 0.3) * Math.abs(p.vy); p.vy = 0; p.slid = 0; p.drag = rand(1.2, 4);
+    return true;
   }
 
   function stepCrumbs(dt) {
     crumbs = crumbs.filter((p) => {
       p.t += dt;
+      if (p.slid !== undefined) return slide(p, dt);
       const above = p.y;
       if (p.ride) { p.vy += 34 * dt; p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt); }
       else { p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt; }
@@ -940,7 +967,7 @@
     while (left > 8 && crumbs.length < CFG.maxCrumbs) {
       const m = Math.min(left, (8 + 60 * Math.random() ** 2) * bulk), i = cols[Math.random() * cols.length | 0], push = rand(0.55, 1.1);
       left -= m;
-      crumbs.push({ x: area.x + i, y: floorY() - ground.h[i] - rand(2, 8), vx: vx * push + rand(-35, 35), vy: vy * push - Math.abs(vx) * rand(0.1, 0.45) - rand(20, 70), m, r: Math.sqrt(m / Math.PI) * rand(0.8, 1.2), seed: rand(0, 7), t: 0 });
+      crumbs.push({ x: area.x + i, y: floorY() - ground.h[i] - rand(2, 8), vx: vx * push + rand(-35, 35), vy: vy * push - Math.abs(vx) * rand(0.05, 0.3) - rand(10, 60), m, r: Math.sqrt(m / Math.PI) * rand(0.8, 1.2), seed: rand(0, 7), t: 0 });
     }
     // Too little for a lump waits for the next move; too much for the air stays where it was
     if (left > 8) for (const [i, v] of out) ground.h[i] += v * left / all; else ground.spare = left;
