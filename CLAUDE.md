@@ -11,13 +11,17 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - **CPU (user complained, 2026-12-23):** keep these or it comes back: `goals()` caches hill shapes (bump `shapesTurn` when something they depend on changes); `shading()` repaints only changed columns, at most every 250 ms unless the layer is `hot`; pointer gusts go through a coarse grid (`blow`); flakes come from one sprite sheet. Measured at 1359x857: calm ~6 % of a core, full blizzard ~26 % idle, ~65 % with the pointer moving. Time it by wrapping `requestAnimationFrame`.
 - Ball `angle` rises when rolling right (clockwise on canvas): the outline samples `a - angle` and the grain is drawn rotated with it.
 - Resting balls are drawn before the drift, so the pile overlaps their foot.
-- Crumb landings are capped at 40 mass and spread 26 px, or a deep dig lands as a spike (user complained about spikes before).
+- Crumb landings on the message box are capped at 40 mass and spread 26 px, or a deep dig lands as a spike (user complained about spikes before).
 - The panel stops key events, or claude.ai moves stray typing into its message box.
 - `main` on claude.ai is a containing block for `position: fixed` (canvas landed at x=298, main at 288), so `measure()` corrects each canvas by its measured offset. Don't replace with plain left/top.
 - **Never make the canvas the first child of `main`:** claude.ai sets `padding-top` (138 px) on the first child to centre the message box; taking that slot shifts both the snow and the box.
 - The page can hold two `main`s; use `card.closest('main')`.
 - Ground snow is capped under controls near the bottom edge (`findRoom`/`roomAt`), or it buries the white "Recents" link. That link is outside the card's `main`: search the whole document. Not re-measured while the page is scrolled.
-- **Sweeping never moves snow ahead of the pointer** (user, 2026-12-23; pushing it, even capped, made waves). As in the original: the pointer digs a trench (`dig`/`cave`), and 44 px of steady sweep (<= 600 px/s) through the message box's snow rolls up a ball that is pushed along and grows (`gather`, `pushed`). Bottom snow is only dug, no ball.
+- **Sweeping never moves snow ahead of the pointer** (user, 2026-12-23; pushing it, even capped, made waves). As in the original: the pointer digs a trench (`dig`/`cave`), and 44 px of steady sweep (<= 600 px/s) through the message box's snow rolls up a ball that is pushed along and grows (`gather`, `pushed`). Message box only.
+- **Bottom snow acts like real snow, not a liquid (user, 2026-12-25; the original only digs it):** the pointer from above packs it (`plow`, `pack` = height lost, down to 45 % of the loose height) and the dent stays; from below or sideways it breaks snow loose, which flies as crumbs and lands again (`plowGround`, `settleAt`). None is destroyed unless it leaves the page (check: sum of `h` + `pack` + crumb mass). What must stay:
+  - No `settle()` on the ground: it pulls dents back toward the goal shape, the "wave that springs back" the user rejected. Only `crumble()` moves lying snow, and only where a slope exceeds `hold` (packed 2.2, fallen snow down to 1; with 2.2 for both, thrown snow stands in spikes). `raw` rounds fresh edges once, then fades.
+  - Dents fill only by snowfall and wind. `pack` fades at the snowfall's rate, or filled dents stay hard for ever.
+  - When the air is full of crumbs, snow stays where it was; dumping it in one column made a peak.
 - A loose ball ploughs into snow instead of hopping on top: it may climb 1.2 px per px rolled (`touchLayer`).
 - **Pushed-ball growth is fitted to films of the original** (350 px/s sweep over 84 % of the box): 16 px of snow ends at 23.4 px radius, 29 px at 27.8. Mass per px pushed = 2.1 + 0.17 × depth ahead, none on a bare box, fading out from mass 4000 to 5000 so pushing never reaches the 5300 burst.
 - **Faking the date does not control the native snow:** with `Date` set to July 2027 after load and `/new` remounted, it stayed on (a check made once at load is not excluded). The date table in its code picks greetings.
@@ -46,7 +50,7 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
   - Snow leaving the page returns on the windward side (`owed` does the same for snow melted under controls), or the page empties. `grow(..., level)` stops at the goal's total, or snowfall fills the hollows between drifts.
   - `bed` (solid layer under deep snow) and slopes that steepen with depth: without them 200 % depth makes two page-high walls.
   - `cap`/`low` wander along the page and in time, or full drifts get flat tops and flat floors. A slab with no room under the cap is dropped, or crests spike to 460 px beside the gap at Recents.
-  - `form` (the drifts' shape) is what `settle()` returns swept snow to; the calm goal would flatten the drifts.
+  - `ground.shaped` (set by wind or the pointer) makes a settings change scale the snow instead of cutting it to the calm goal.
   - Never write moved snow straight into `ground.h`: it goes into `wait` (cells) and `surface()` lets it out blurred, over ~2 s, or every ripple wriggles (user, 2026-12-25). Jitter went from 0.44 to 0.004 px per frame.
   - Measured over 18-20 min of blizzard: 100 % depth mean ~102, peaks 150-200 px; 200 % mean ~195, peaks 290-355; +0.8 ms per frame.
 - `findRoom` skips our own panel, or opening the settings melts the bottom-right snow.

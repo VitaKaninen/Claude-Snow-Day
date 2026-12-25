@@ -18,9 +18,9 @@
 
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-10. Tried and reverted (user, 2026-12-25: "maybe that is not what I wanted"): moving pushes the bottom snow, left-drag rolls a ball there, right-drag digs. Code and notes are in commit 6624e93 (v0.19.0). The user is playing with the snow and will come back with what they want; don't rebuild it unasked.
+10. Bottom snow that acts like snow: packs down from above and stays dented, is flung up from below and lands again, never springs back or gets destroyed (v0.21.0). Rejected before it: pushing it like a liquid, with left-drag balls and right-drag digging (v0.19.0, commit 6624e93).
 
-**State:** v0.20.0 committed = v0.18.1 behaviour, only the version number differs; nothing in progress; waiting for the user's new idea for the bottom snow, and to hear how the drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.21.0 committed (item 10; tested with scripted mouse moves on the local test page only, not on claude.ai), nothing in progress; waiting to hear how it feels (packing limit 45 %, throwing force) and how the drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.
