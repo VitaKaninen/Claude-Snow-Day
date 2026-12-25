@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.18.1
+// @version     0.19.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -85,6 +85,7 @@
       this.loose = new Float64Array(this.w);
       this.cutGoal = new Float64Array(this.w).fill(Infinity);
       this.fall = new Float64Array(this.w);
+      this.soft = new Float64Array(this.w);
       this.seed = seed;
     }
     // Same snow stretched to a new width
@@ -138,6 +139,68 @@
       let got = 0;
       for (let i = Math.ceil(x - half); i <= x + half; i++) if (this.has(i)) got += this.cutTo(i, Math.max(floor, this.h[i] - depth * (1 - ((i - x) / (half + 1)) ** 2)));
       return got;
+    }
+    // Add a smooth mound without passing `room`; returns what did not fit
+    put(x, mass, spread, room) {
+      const a = Math.max(0, Math.ceil(x - spread)), b = Math.min(this.w - 1, Math.floor(x + spread));
+      let sum = 0, left = mass;
+      for (let i = a; i <= b; i++) sum += 1 - ((i - x) / (spread + 1)) ** 2;
+      for (let i = a; i <= b; i++) {
+        const by = Math.min(mass * (1 - ((i - x) / (spread + 1)) ** 2) / sum, Math.max(0, room[i] - this.h[i]));
+        this.h[i] += by; left -= by;
+      }
+      return left;
+    }
+    // Push snow ahead of a pointer moving from (x0, z0) to (x1, z1), losing none; a pile that gets high spills back behind it
+    shove(x0, z0, x1, z1, room, goal) {
+      const { h, w } = this, reach = 26, dx = x1 - x0, dz = z1 - z0, far = Math.hypot(dx, dz);
+      const n = Math.ceil(far / 4), way = Math.abs(dx) > Math.abs(dz) * 0.4 ? Math.sign(dx) : 0, part = Math.min(1, far / n / 9);
+      let was = null;
+      for (let s = 1; s <= n; s++) {
+        const x = mix(x0, x1, s / n), z = mix(z0, z1, s / n);
+        if (x < 0 || x >= w || z < -14 || this.at(x) <= Math.max(2, z - 6)) continue;
+        was = was || h.slice();
+        let base = 0, count = 0, got = 0;
+        for (let i = Math.max(0, Math.floor(x - 160)); i < Math.min(w, x + 160); i += 8) { base += h[i]; count++; }
+        base /= count;
+        for (let i = Math.max(0, Math.ceil(x - reach)); i <= Math.min(w - 1, x + reach); i++) {
+          const u = ((i - x) / reach) ** 2, cut = Math.max(0, h[i] - Math.max(2, z - 10, base - 70) - 24 * u) * part * (1 - u);
+          h[i] -= cut; got += cut;
+        }
+        const ahead = clamp(x + (way || 1) * 50, 0, w - 1), behind = clamp(x - (way || 1) * 42, 0, w - 1);
+        const spill = way ? clamp((this.at(ahead) - base) / 40, 0.1, 1) : 0.5;
+        const left = this.put(ahead, got * (1 - spill), 40, room);
+        this.owed = (this.owed || 0) + this.put(ahead, this.put(behind, got * spill + left, 38, room), 80, room);
+        this.soften(x, 280, 1);
+      }
+      if (!was) return;
+      this.hot = performance.now();
+      this.reshape(was, goal);
+    }
+    // Let the snow around x slump for a moment
+    soften(x, reach, much) {
+      for (let i = Math.max(0, Math.floor(x - reach)); i <= Math.min(this.w - 1, x + reach); i++) this.soft[i] = Math.max(this.soft[i], much * ease(reach, reach / 3, Math.abs(i - x)));
+    }
+    // Pushed snow slides off steep faces and rounds out, losing none
+    slump(dt, room, goal) {
+      const { h, soft, w } = this, from = soft.findIndex((v) => v > 0);
+      if (from < 0) return;
+      const to = Math.min(w - 2, soft.findLastIndex((v) => v > 0)), was = h.slice(), passes = Math.min(40, Math.round(dt * 1200));
+      for (let p = 0; p < passes; p++) for (let i = from; i <= to; i++) {
+        const d = h[i] - h[i + 1];
+        let m = (Math.sign(d) * Math.max(0, Math.abs(d) - 0.75) * 0.3 + d * 0.13) * Math.min(soft[i], soft[i + 1]);
+        m = m > 0 ? Math.min(m, Math.max(0, room[i + 1] - h[i + 1])) : Math.max(m, -Math.max(0, room[i] - h[i]));
+        h[i] -= m; h[i + 1] += m;
+      }
+      for (let i = from; i < w; i++) soft[i] = soft[i] < 0.03 ? 0 : soft[i] * Math.exp(-dt / 1.1);
+      this.hot = performance.now();
+      this.reshape(was, goal);
+    }
+    // The pushed shape is the one disturbed snow slumps back to
+    reshape(was, goal) {
+      const { h, w } = this, form = this.form?.length === w ? this.form : (this.form = goal.slice()), sum = (list) => list.reduce((p, q) => p + q, 0);
+      const full = clamp(sum(h) / (sum(form) || 1), 0.2, 1);
+      for (let i = 0; i < w; i++) form[i] += (h[i] - was[i]) / full;
     }
     // Mark a trench from a to b for removal, with sloping sides
     dig(a, b, z) {
@@ -266,6 +329,8 @@
   let drift = new Layer(1, 1), ground = new Layer(1, 5);
   let controls = [], flakes = [], crumbs = [], balls = [], gusts = [];
   let pushed = null, pushWay = 1, gathered = 0, tossed = 0;
+  let rolling = false, rollFrom = 0; // left-drag in the bottom snow
+  const right = { x: 0, y: 0, dragged: false, dug: false };
   let held = null, running = false, last = 0, clock = 0, shown = 0, lastInput = performance.now(), lastBusy = 0, lastLayout = 0;
 
   // ---- finding the page parts
@@ -848,10 +913,17 @@
 
   // ---- sweeping with the pointer
 
+  // Bottom snow: the right button digs it away, plain movement pushes it
+  function sweepGround(x0, y0, x1, y1, l, r, z) {
+    if (!right.dragged) { ground.shove(x0 - area.x, floorY() - y0, x1 - area.x, floorY() - y1, goals().room, goals().ground); return; }
+    if (snowUnder(x1, y1) === ground) right.dug = true;
+    ground.dig(l - area.x, r - area.x, z);
+  }
   function sweep(x0, y0, x1, y1) {
+    if (rolling) { roll(x1); return; }
     if (held) {
       const l = Math.min(x0, x1, held.x), r = Math.max(x0, x1, held.x);
-      drift.dig(l - box.x, r - box.x, box.y - y1); ground.dig(l - area.x, r - area.x, floorY() - y1);
+      drift.dig(l - box.x, r - box.x, box.y - y1); sweepGround(x0, y0, x1, y1, l, r, floorY() - y1);
       return;
     }
     const dx = x1 - x0, dy = y1 - y0, way = Math.sign(dx);
@@ -865,12 +937,25 @@
     }
     const a = Math.min(x0, x1, pushed ? pushed.x : Infinity), b = Math.max(x0, x1, pushed ? pushed.x : -Infinity), sink = pushed ? 14 : 0;
     drift.dig(a - box.x, b - box.x, box.y - y1 + sink);
-    ground.dig(a - area.x, b - area.x, floorY() - y1 + sink);
+    sweepGround(x0, y0, x1, y1, a, b, floorY() - y1 + sink);
     gather(x1, y1, dx, dy, way);
+  }
+
+  // Dragging along the bottom snow rolls up a ball that follows the pointer
+  function roll(x) {
+    if (pushed && !stillPushing()) { pushed = null; rollFrom = x; }
+    const way = Math.sign(x - rollFrom), c = x - area.x;
+    if (pushed || Math.abs(x - rollFrom) < 16 || !ground.has(c) || ground.at(c) < 1.5) return;
+    const mass = clamp(ground.take(c, 30, 7, 0.7), massOf(6.5), massOf(9));
+    pushed = newBall(x, groundTop(x) - radiusOf(mass), mass);
+    pushed.vx = way * mouse.speed * 0.5;
+    pushed.rest = true;
+    pushWay = way;
   }
 
   function stillPushing() {
     const b = pushed;
+    if (rolling) return balls.includes(b) && !carries(b);
     return balls.includes(b) && !carries(b) && mouse.y > b.y - b.r - 40 && mouse.y < b.y + b.r + 24 && Math.abs((b.x - mouse.x) * pushWay + 10) < b.r + 32;
   }
 
@@ -939,7 +1024,12 @@
     if (!b) {
       const layer = snowUnder(x, y);
       if (!layer) return false;
-      const c = x - (layer === drift ? box.x : area.x), got = layer.take(c, 34, 7, 0.7);
+      if (layer === ground) {
+        rolling = true; rollFrom = x; pushed = null;
+        document.documentElement.style.cursor = 'grabbing';
+        return true;
+      }
+      const c = x - box.x, got = layer.take(c, 34, 7, 0.7);
       layer.disturb(c - 13, c + 13);
       b = newBall(x, y, clamp(got, massOf(6.5), massOf(9)));
     }
@@ -950,8 +1040,9 @@
     return true;
   }
   function drop() {
-    if (!held) return;
-    held = null;
+    if (!held && !rolling) return;
+    if (rolling && pushed) { pushed.vx *= 0.35; pushed = null; }
+    held = null; rolling = false;
     document.documentElement.style.cursor = '';
   }
 
@@ -972,8 +1063,10 @@
     b.vy = Math.min(0, b.vy);
     b.rest = true;
     const roll = Math.abs(dx);
-    if (roll > 0.02 && Math.abs(b.vx) > 25) {
-      const got = layer.take(b.x - ox, b.r, roll * 4 / b.r * Math.max(0, 1 - b.mass / 6000), b === pushed ? 0.8 : 0);
+    // A ball merely nudged along the bottom takes no snow with it
+    if (roll > 0.02 && Math.abs(b.vx) > (rolling ? 5 : 25) && (b !== pushed || rolling || layer === drift)) {
+      const got = layer.take(b.x - ox, b.r, roll * (b === pushed && rolling ? 8 : 4) / b.r * Math.max(0, 1 - b.mass / 6000), b === pushed ? 0.8 : 0);
+      if (b === pushed && rolling) layer.soften(b.x - ox, 120, 0.35);
       if (b !== pushed) b.mass += got;
       else {
         const ahead = layer.at(clamp(b.x - ox + Math.sign(dx) * (b.r + 44), 0, layer.w - 1));
@@ -993,7 +1086,10 @@
       b.vx += ((mouse.x - b.x) * k - b.vx * damp) * dt;
       b.vy += ((mouse.y - b.y) * k - b.vy * damp) * dt;
     } else {
-      if (b === pushed) {
+      if (b === pushed && rolling) {
+        const k = 1500 / (1 + b.mass / 1500);
+        b.vx += ((clamp(mouse.x, area.x + b.r, area.x + area.w - b.r) - b.x) * k - b.vx * 1.8 * Math.sqrt(k)) * dt;
+      } else if (b === pushed) {
         const k = 1500 / (1 + b.mass / 1500), pull = Math.max(0, (mouse.x - b.x) * pushWay + b.r + 3);
         b.vx += (pushWay * pull * k - b.vx * 1.8 * Math.sqrt(k)) * dt;
       } else b.vx -= b.vx * 0.5 * dt;
@@ -1010,7 +1106,7 @@
     if (touchLayer(b, ground, area.x, floorY(), py, dx, dt)) return;
     if (b !== held) {
       const l = area.x + b.r, r = area.x + area.w - b.r;
-      if (b.x < l || b.x > r) { if (Math.abs(b.vx) > 470) { burst(b); return; } b.x = clamp(b.x, l, r); b.vx *= -0.35; }
+      if (b.x < l || b.x > r) { if (Math.abs(b.vx) > 470 && !(b === pushed && rolling)) { burst(b); return; } b.x = clamp(b.x, l, r); b.vx *= -0.35; }
     }
     b.angle += (b.x - px) / Math.max(b.r, 6) * (b.rest ? 1 : 0.15);
     b.r = radiusOf(b.mass);
@@ -1269,7 +1365,7 @@
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
     growSnow(slow);
-    drift.settle(dt, true, goals().drift); ground.settle(dt, false, ground.form || goals().ground); clearControls(dt);
+    drift.settle(dt, true, goals().drift); ground.settle(dt, false, ground.form || goals().ground); ground.slump(dt, goals().room, goals().ground); clearControls(dt);
     drift.cave(dt, tossFrom(box.x, box.y)); ground.cave(dt, tossFrom(area.x, floorY()));
     if (pushed && !stillPushing()) pushed = null;
     stepFlakes(dt, now);
@@ -1308,6 +1404,7 @@
   addEventListener('pointermove', (e) => {
     if (Math.hypot(e.clientX - still.x, e.clientY - still.y) > 4) { still.x = e.clientX; still.y = e.clientY; touched(); }
     if (!running || panel?.contains(e.target)) return;
+    right.dragged = !!(e.buttons & 2) && (right.dragged || Math.hypot(e.clientX - right.x, e.clientY - right.y) > 5);
     const now = e.timeStamp, fresh = mouse.lx === null || now - mouse.at > 250;
     if (!fresh) {
       const dt = Math.max(8, now - mouse.at) / 1000, dx = e.clientX - mouse.x, dy = e.clientY - mouse.y, dist = Math.hypot(dx, dy);
@@ -1325,14 +1422,15 @@
     } else { mouse.lx = e.clientX; mouse.ly = e.clientY; }
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = now;
     lastBusy = performance.now();
-    if (held && !e.buttons) drop();
-    if (!held) {
+    if ((held || rolling) && !e.buttons) drop();
+    if (!held && !rolling) {
       const free = e.target instanceof Element && !e.target.closest(CONTROLS);
       document.documentElement.toggleAttribute('data-snow-grab', free && !!(ballUnder(mouse.x, mouse.y) || snowUnder(mouse.x, mouse.y)));
     }
   }, { passive: true, capture: true });
 
   addEventListener('mousedown', (e) => {
+    if (e.button === 2) Object.assign(right, { x: e.clientX, y: e.clientY, dragged: false, dug: false });
     if (!running || e.button || !(e.target instanceof Element) || e.target.closest(CONTROLS) || !host.contains(e.target)) return;
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (!grab(e.clientX, e.clientY)) return;
@@ -1340,6 +1438,8 @@
   }, true);
 
   addEventListener('mouseup', drop, true);
+  // No page menu after digging; a plain right-click still opens it
+  addEventListener('contextmenu', (e) => { if (!right.dug) return; right.dug = false; e.preventDefault(); e.stopPropagation(); }, true);
   addEventListener('click', shakeSpark, true);
   addEventListener('blur', drop);
   for (const type of ['keydown', 'wheel', 'pointerdown']) addEventListener(type, touched, { passive: true, capture: true });
@@ -1355,5 +1455,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, clock, drift, ground, balls, crumbs, flakes, box, area, held, pushed, rolling }; }, skip(s) { growSnow(s); } };
 })();
