@@ -18,9 +18,9 @@
 
 Sweeping must roll up a snowball, never push waves or leave spikes.
 
-10. Bottom snow that acts like snow: packs down from above and stays dented, is flung up from below and lands again, never springs back or gets destroyed (v0.21.0). Rejected before it: pushing it like a liquid, with left-drag balls and right-drag digging (v0.19.0, commit 6624e93), and packing down to 45 % (v0.21.0: too deep, springy). Now 10 %, remembered per column, new snow packs separately, tossed snow is loose again (v0.22.0). Fast sweeps flatten the snow instead of raising waves: moving lumps slide and scatter before they settle (v0.23.0).
+10. Bottom snow that acts like snow: packs down from above and stays dented, is flung up from below and lands again, never springs back or gets destroyed (v0.21.0). Rejected before it: pushing it like a liquid, with left-drag balls and right-drag digging (v0.19.0, commit 6624e93), and packing down to 45 % (v0.21.0: too deep, springy). Now 10 %, remembered per column, new snow packs separately, tossed snow is loose again (v0.22.0). Fast sweeps flatten the snow instead of raising waves: moving lumps slide and scatter before they settle (v0.23.0). Slow movement only packs or pushes level, lifting slowly does nothing, only fast movement throws (v0.24.0, setting "Mouse speed that throws snow").
 
-**State:** v0.23.0 committed (item 10; tested with scripted mouse moves on the local test page only, not on claude.ai), nothing in progress; waiting to hear how it feels (packing 10 %, throwing force) and how the drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.24.0 committed (item 10; tested with scripted mouse moves on the local test page only, not on claude.ai), nothing in progress; waiting to hear how it feels (packing 10 %, throwing force, whether 900 px/s suits the user's hand) and how the drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.23.0
+// @version     0.24.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -37,14 +37,14 @@
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
     sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, strip: 44,
     storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0,
-    driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100,
+    driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100, throwSpeed: 900,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
   const FIELDS = [
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
     ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Pushed by the pointer', '%', 0, 500, 'gust'], ['Empty strip at the top', 'px', 0, 300, 'strip']],
     ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
-    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour']],
+    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed']],
   ];
   function readPrefs() {
     let saved = {};
@@ -169,11 +169,11 @@
         this.hot = performance.now();
       }
     }
-    // A round pointer moves from (x0, z0) to (x1, z1): from above it packs the snow; from below and sideways it breaks
-    // snow loose. Returns the loosened volume per column
-    plow(x0, z0, x1, z1, radius) {
+    // A round pointer moves from (x0, z0) to (x1, z1): from above it packs the snow; `lifts` and `pushes` (0..1) say how
+    // much snow it breaks loose going up and sideways. Returns the loosened volume per column
+    plow(x0, z0, x1, z1, radius, lifts, pushes) {
       const { h, w } = this, n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 4)), out = new Map();
-      const across = Math.abs(x1 - x0) / n, down = Math.max(0, z0 - z1) / n, up = Math.max(0, z1 - z0) / n, side = Math.max(0, across - down);
+      const across = Math.abs(x1 - x0) / n, down = Math.max(0, z0 - z1) / n, up = Math.max(0, z1 - z0) / n, side = across * pushes;
       for (let s = 1; s <= n; s++) {
         const x = mix(x0, x1, s / n), z = mix(z0, z1, s / n);
         if (x < -radius || x > w + radius) continue;
@@ -182,7 +182,7 @@
         const level = side > 0 ? this.mean(x, 90) : Infinity, knock = Math.min(1, side / 8);
         for (let i = Math.max(0, Math.ceil(x - radius)); i <= Math.min(w - 1, x + radius); i++) {
           const low = Math.max(2, z - Math.sqrt(radius ** 2 - (i - x) ** 2));
-          const got = this.lift(i, Math.min(h[i] - low, up * 1.2 + side * 0.4 + Math.max(0, h[i] - level) * knock));
+          const got = this.lift(i, Math.min(h[i] - low, up * 1.2 * lifts + side * 0.4 + Math.max(0, h[i] - level) * knock));
           if (got > 0) out.set(i, (out.get(i) || 0) + got);
         }
       }
@@ -953,9 +953,20 @@
 
   // ---- sweeping with the pointer
 
-  // Bottom snow: packed from above, thrown from below; everything thrown lands again
+  // What the hand is doing: 'down', 'up' or 'side' (clearly level), for how many px, and whether fast enough to throw
+  const stroke = { vx: 0, vy: 0, kind: '', length: 0, fast: false };
+  function follow(dx, dy, dt) {
+    const k = Math.min(1, 20 * dt), s = stroke;
+    s.vx += (dx / dt - s.vx) * k; s.vy += (dy / dt - s.vy) * k;
+    const kind = Math.abs(s.vx) > Math.abs(s.vy) * 2.2 ? 'side' : s.vy > 0 ? 'down' : 'up';
+    if (kind !== s.kind) { s.kind = kind; s.length = 0; }
+    s.length += Math.hypot(dx, dy);
+    s.fast = Math.hypot(s.vx, s.vy) > prefs.throwSpeed;
+  }
+  // Bottom snow: packed from above, pushed along by slow level moves, thrown by fast ones; all of it lands again
   function plowGround(x0, y0, x1, y1, radius) {
-    const out = ground.plow(x0 - area.x, floorY() - y0, x1 - area.x, floorY() - y1, radius);
+    const out = ground.plow(x0 - area.x, floorY() - y0, x1 - area.x, floorY() - y1, radius,
+      stroke.kind === 'up' && stroke.fast && stroke.length > 30 ? 1 : 0, stroke.kind === 'side' && stroke.length > 14 ? (stroke.fast ? 1 : 0.6) : 0);
     if (!out.size) return;
     ground.shaped = true;
     const cols = [...out.keys()];
@@ -968,6 +979,8 @@
       const m = Math.min(left, (8 + 60 * Math.random() ** 2) * bulk), i = cols[Math.random() * cols.length | 0], push = rand(0.55, 1.1);
       left -= m;
       crumbs.push({ x: area.x + i, y: floorY() - ground.h[i] - rand(2, 8), vx: vx * push + rand(-35, 35), vy: vy * push - Math.abs(vx) * rand(0.05, 0.3) - rand(10, 60), m, r: Math.sqrt(m / Math.PI) * rand(0.8, 1.2), seed: rand(0, 7), t: 0 });
+      // A slow push only shoves it along the surface
+      if (!stroke.fast) { const p = crumbs[crumbs.length - 1]; p.y = floorY() - ground.h[i]; p.vy = 0; p.slid = 0; p.drag = rand(1.2, 4); }
     }
     // Too little for a lump waits for the next move; too much for the air stays where it was
     if (left > 8) for (const [i, v] of out) ground.h[i] += v * left / all; else ground.spare = left;
@@ -1439,6 +1452,7 @@
       const dt = Math.max(8, now - mouse.at) / 1000, dx = e.clientX - mouse.x, dy = e.clientY - mouse.y, dist = Math.hypot(dx, dy);
       mouse.speed += (Math.min(1500, dist / dt) - mouse.speed) * Math.min(1, 20 * dt);
       mouse.vx = dx / dt; mouse.vy = dy / dt;
+      follow(dx, dy, dt);
       const gx = e.clientX - mouse.lx, gy = e.clientY - mouse.ly, g = Math.hypot(gx, gy);
       if (g > 14) {
         const k = Math.min(1.25, 0.45 + 0.6 * dist / (dt * 1000)) * Math.min(1, 90 / g);
@@ -1448,7 +1462,7 @@
       const fromX = mouse.x, fromY = mouse.y;
       mouse.x = e.clientX; mouse.y = e.clientY;
       sweep(fromX, fromY, e.clientX, e.clientY);
-    } else { mouse.lx = e.clientX; mouse.ly = e.clientY; }
+    } else { mouse.lx = e.clientX; mouse.ly = e.clientY; Object.assign(stroke, { vx: 0, vy: 0, kind: '', length: 0, fast: false }); }
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = now;
     lastBusy = performance.now();
     if (held && !e.buttons) drop();

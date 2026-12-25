@@ -40,8 +40,9 @@
     }
     return m;
   };
-  let base = null, worst = 0, rise = 0;
-  const watch = () => { worst = Math.max(worst, crest()); ground().h.forEach((v, i) => { rise = Math.max(rise, v - base[i]); }); };
+  let base = null, worst = 0, rise = 0, watch2 = () => {};
+  const groundY = (x) => S.state.area.y + S.state.area.h - ground().at(x - S.state.area.x);
+  const watch = () => { watch2();worst = Math.max(worst, crest()); ground().h.forEach((v, i) => { rise = Math.max(rise, v - base[i]); }); };
   const sweep = (points, speed) => {
     step(0.4);
     let [x, y] = points[0];
@@ -61,6 +62,29 @@
     for (let i = 0; i < 10; i++) { step(0.3); watch(); }
     shot(name + ': 3 s later');
     return { crestBefore: +before.toFixed(), crestWorst: +worst.toFixed(), crestAfter: +crest().toFixed(), rise: +rise.toFixed(), lost: snow - total(), bad: [...ground().h].some(Number.isNaN), crumbs: S.state.crumbs.length };
+  };
+  // Packing must survive slow lifts and slanted strokes; only fast moves may throw
+  window.strokeTest = () => {
+    shots = 0;
+    const out = {}, at = (x) => +ground().h[x].toFixed(1);
+    const one = (name, points, speed) => {
+      const h = ground().h.slice(), snow = total();
+      let air = 0, high = 0;
+      const old = watch2; watch2 = () => { for (const c of S.state.crumbs) if (c.slid === undefined) high = Math.max(high, groundY(c.x) - c.y); air = Math.max(air, S.state.crumbs.length); };
+      sweep(points, speed); shot(name); step(3); watch2 = old;
+      let moved = 0, rose = 0; ground().h.forEach((v, i) => { moved += Math.abs(v - h[i]); rose = Math.max(rose, v - h[i]); });
+      out[name] = { at1000: at(1000), lumps: air, flewUp: Math.round(high), moved: Math.round(moved), rose: +rose.toFixed(1), lost: snow - total() };
+    };
+    reset(); base = ground().h.slice(); out.start = at(1000);
+    one('press', [[1000, 640], [1000, 800]], 500);
+    one('lift slowly (400 px/s)', [[1000, 800], [1000, 600]], 400);
+    one('pack up and down x6 (700 px/s)', Array.from({ length: 13 }, (_, i) => [1000, i % 2 ? 790 : 660]), 700);
+    one('slanted packing 40 deg (600 px/s)', Array.from({ length: 9 }, (_, i) => [900 + i * 25, i % 2 ? 760 : 670]), 600);
+    one('slow push right (300 px/s)', [[800, 780], [1050, 780]], 300);
+    one('fast flick up (2000 px/s)', [[1000, 830], [1000, 500]], 2000);
+    one('fast sweep right (2000 px/s)', [[200, 790], [900, 790]], 2000);
+    film.style.display = 'block';
+    return out;
   };
   const back = [];
   for (let i = 0; i < 4; i++) back.push([100, 800], [1250, 800]);
