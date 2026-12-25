@@ -5,8 +5,8 @@
   const ground = () => S.state.ground, sum = (q) => [...q].reduce((a, b) => a + b, 0);
   const reset = () => {
     const g = ground();
-    for (const k of ['h', 'firm', 'raw']) g[k].fill(0);
-    g.hold.fill(2.2); g.check = null; g.spare = g.owed = 0;
+    for (const k of ['h', 'firm', 'rubble']) g[k].fill(0);
+    g.check = null; g.shaped = false; g.spare = g.owed = 0;
     S.skip(9000); S.skip(9000); step(3);
   };
   const move = (x, y) => {
@@ -83,6 +83,22 @@
     one('slow push right (300 px/s)', [[800, 780], [1050, 780]], 300);
     one('fast flick up (2000 px/s)', [[1000, 830], [1000, 500]], 2000);
     one('fast sweep right (2000 px/s)', [[200, 790], [900, 790]], 2000);
+    film.style.display = 'block';
+    return out;
+  };
+  // Cut walls must stand for a minute, chunks must fly and break, a slow push must pile snow up
+  window.solidTest = () => {
+    shots = 0;
+    const out = {}, snap = () => ground().h.slice(), chunks = () => S.state.crumbs.filter((c) => c.spin).map((c) => Math.round(c.r)).sort((a, b) => b - a);
+    const steepest = () => { let m = 0; ground().h.forEach((v, i, h) => { if (i) m = Math.max(m, Math.abs(v - h[i - 1])); }); return +m.toFixed(1); };
+    reset(); base = snap(); let snow = total();
+    sweep([[1150, 640], [1150, 790]], 400); sweep([[1150, 790], [1150, 560]], 1800); step(0.1); shot('packed, then flung up');
+    out.packedFling = { chunks: chunks(), all: S.state.crumbs.length, mass: Math.round(sum(S.state.crumbs.map((c) => c.m))) };
+    step(8); shot('8 s later'); const a = snap(); out.wall = steepest(); step(60); const b = snap(); shot('1 min later'); out.changeInAMinute = +Math.max(...a.map((v, i) => Math.abs(v - b[i]))).toFixed(2); out.lost = snow - total();
+    reset(); base = snap(); snow = total();
+    sweep([[250, 700], [250, 830]], 1200); sweep([[200, 830], [330, 560]], 1800); step(0.1); shot('loose snow, slanted fling'); out.looseFling = { chunks: chunks(), all: S.state.crumbs.length };
+    step(0.35); shot('0.35 s later'); step(4); shot('4 s later');
+    sweep([[1250, 740], [900, 760]], 250); shot('slow push left'); step(3); shot('3 s later'); out.lost2 = snow - total();
     film.style.display = 'block';
     return out;
   };
