@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.17.0
+// @version     0.18.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -95,9 +95,14 @@
     }
     has(x) { return x >= 0 && x < this.w; }
     at(x) { return this.has(x) ? this.h[x | 0] : 0; }
-    // Rise toward a goal depth per column
-    grow(dt, seconds, goal) {
-      const k = 1 - Math.exp(-dt / seconds);
+    // Rise toward a goal depth per column; `level`: never past the goal's total, so hollows between drifts stay
+    grow(dt, seconds, goal, level) {
+      let k = 1 - Math.exp(-dt / seconds);
+      if (level) {
+        let lack = 0, spare = 0;
+        for (let i = 0; i < this.w; i++) { const d = goal[i] - this.h[i]; if (d > 0) lack += d; else spare -= d; }
+        k *= lack > 0 ? Math.max(0, 1 - spare / lack) : 0;
+      }
       for (let i = 0; i < this.w; i++) { const g = goal[i]; if (this.h[i] < g) this.h[i] += (g - this.h[i]) * k; }
     }
     disturb(a, b) {
@@ -221,7 +226,7 @@
   function clearControls(dt) {
     if (!controls.length) return;
     const k = 1 - Math.exp(-dt / 0.4), { room } = goals();
-    for (let i = 0; i < ground.w; i++) { const over = ground.h[i] - room[i]; if (over > 0) ground.h[i] -= over * k; }
+    for (let i = 0; i < ground.w; i++) { const over = ground.h[i] - room[i]; if (over > 0) { ground.h[i] -= over * k; ground.owed = (ground.owed || 0) + over * k; } }
   }
   const softMin = (a, b) => Math.max(0, Math.min(a, b) - 9 * Math.log(1 + Math.exp(-Math.abs(a - b) / 9)));
   // Ground snow banks up toward both sides of the page
@@ -247,7 +252,7 @@
     dt *= k;
     drift.grow(dt, CFG.coatSeconds, to.coat);
     drift.grow(dt, CFG.driftSeconds, to.drift);
-    if (over > 0) ground.grow(over * k, CFG.groundSeconds, to.ground);
+    if (over > 0) ground.grow(over * k, CFG.groundSeconds, to.ground, true);
   }
 
   // ---- state
@@ -364,7 +369,8 @@
     weather.left = 0; weather.flow = null; shapesTurn++;
     if (!running) return;
     for (let i = 0; i < drift.w; i++) drift.h[i] = Math.min(drift.h[i], Math.max(goals().coat[i], goals().drift[i]));
-    for (let i = 0; i < ground.w; i++) ground.h[i] = Math.min(ground.h[i], goals().ground[i]);
+    const sum = (a) => a.reduce((x, y) => x + y, 0), keep = Math.min(1, sum(goals().ground) / (sum(ground.h) || 1));
+    for (let i = 0; i < ground.w; i++) ground.h[i] = ground.form ? ground.h[i] * keep : Math.min(ground.h[i], goals().ground[i]);
   }
   function toggleSettings() {
     if (panel) { panel.remove(); panel = null; return; }
@@ -728,9 +734,82 @@
     }
   }
 
-  // The wind leaves a thin layer on the ground
-  let thin = new Float64Array(0);
-  function bare() { return thin.length === ground.w ? thin : (thin = new Float64Array(ground.w).fill(3)); }
+  // Wind piles the bottom snow into drifts: slabs hop downwind and stay in the shelter behind crests
+  const STEP = 4;
+  let sheltered = null;
+  function pile(dt) {
+    const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
+    if (force <= 0 || ground.peak() < 6) return;
+    const { h, w } = ground, n = Math.ceil(w / STEP), goal = goals().ground, { room } = goals();
+    const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), line = new Float64Array(n);
+    let mass = 0, want = 0, most = 0;
+    for (let i = 0; i < w; i++) { mass += h[i]; want += goal[i]; most = Math.max(most, goal[i]); }
+    // Deep snow keeps a solid bed; the drifts form on top of it
+    const bed = Math.max(3, want / w - 95), mean = want / w - bed, limit = Math.min(most, bed + mean * 2.6), slab = clamp(mean / 100, 0.2, 1.6);
+    // Deeper snow stands steeper, so that several drifts fit on the page
+    const steep = clamp(mean / (w * 0.08), 0.5, 1.1), lee = steep * 0.55;
+    for (let c = 0; c < n; c++) {
+      const a = c * STEP, b = Math.min(w, a + STEP);
+      for (let i = a; i < b; i++) cell[c] += h[i] / (b - a);
+      // Uneven and slowly shifting, or full drifts get flat tops and hollows flat floors
+      cap[c] = Math.min(bed + (limit - bed) * (0.45 + 0.55 * noise(a / 210 + clock / 150, 31)), room[a]);
+      low[c] = Math.max(3, bed * (0.55 + 0.7 * noise(a / 170 - clock / 200, 57)));
+    }
+    const was = cell.slice();
+    let top = 0;
+    for (let k = 0; k < n; k++) { const c = way > 0 ? k : n - 1 - k; top = Math.max(cell[c], top - lee * STEP); line[c] = top; }
+    const hidden = (c) => line[c] > cell[c] + 1;
+    ground.torn = Math.min(3 * n, (ground.torn || 0) + 12 * force * n * dt);
+    if (ground.rich) ground.owed = 0;
+    for (; ground.torn >= 1; ground.torn--) {
+      let c = Math.random() * n | 0;
+      // Snow cleared from under controls blows back in from the windward side
+      if (ground.owed > slab * STEP) { ground.owed -= slab * STEP; c = way > 0 ? -1 : n; }
+      else if (hidden(c) || cell[c] < low[c] + slab) continue;
+      else cell[c] -= slab;
+      // A slab that finds no room blows away
+      for (let hop = 0; hop < 100; hop++) {
+        c += way * 5;
+        if (c < 0 || c >= n) { if (mass > want * 1.02) break; c = (c + n) % n; }
+        if (cell[c] < cap[c] && (hidden(c) || Math.random() < (cell[c] > low[c] + 1 ? 0.6 : 0.4))) { cell[c] += slab; break; }
+      }
+    }
+    // Steep faces slide
+    const slide = Math.min(0.4, 8 * dt);
+    for (let p = 0; p < 4; p++) for (let c = 0; c < n - 1; c++) {
+      const d = cell[c] - cell[c + 1], m = Math.sign(d) * Math.max(0, Math.abs(d) - steep * STEP) * slide;
+      cell[c] -= m; cell[c + 1] += m;
+    }
+    for (let i = 0; i < w; i++) {
+      const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, e = Math.min(n - 1, c + 1);
+      h[i] = Math.max(0, h[i] + mix(cell[c] - was[c], cell[e] - was[e], u - c));
+    }
+    const k = Math.min(0.4, 14 * dt);
+    for (let p = 0; p < 2; p++) for (let i = 1, before = h[0]; i < w - 1; i++) { const old = h[i]; h[i] += k * (before - 2 * old + h[i + 1]); before = old; }
+    // Swept snow slumps back toward the drifts, not toward the calm shape
+    if (ground.form?.length !== w) ground.form = h.slice();
+    for (let i = 0; i < w; i++) ground.form[i] += (h[i] - ground.form[i]) * Math.min(1, dt / 4);
+    sheltered = (i) => hidden(clamp(i / STEP | 0, 0, n - 1));
+    ground.rich = mass > want * 1.02;
+    // Lumps seen flying off the exposed crests
+    ground.lumps = Math.min(4, (ground.lumps || 0) + 0.012 * force * w * dt);
+    for (; ground.lumps >= 1; ground.lumps--) {
+      let i = -1;
+      for (let tries = 0; tries < 12 && i < 0; tries++) { const j = Math.random() * w | 0; if (!sheltered(j) && Math.random() < (h[j] / limit) ** 3) i = j; }
+      if (i < 0 || h[i] < bed + 4 || crumbs.length >= CFG.maxCrumbs) continue;
+      const y = floorY() - h[i], got = -ground.shift(i, -45, 30);
+      crumbs.push({ x: area.x + i, y: y - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -rand(8, 42), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true });
+    }
+  }
+
+  // A wind-blown lump reaches the bottom snow: it stays in shelter, else it may bounce on
+  function land(p) {
+    const i = p.x - area.x;
+    if (!ground.has(i)) return false;
+    if (p.ride && p.t < 6 && sheltered && !sheltered(i) && Math.random() < 0.5) { p.y = groundTop(p.x) - 2; p.vy = -rand(8, 30); return true; }
+    if (p.ride) ground.shift(i, p.m, 34); else ground.add(i, Math.min(p.m, 40), 26);
+    return false;
+  }
 
   function stepCrumbs(dt) {
     crumbs = crumbs.filter((p) => {
@@ -740,7 +819,9 @@
       else { p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt; }
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride) drift.shift(p.x - box.x, p.m, 34); else drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
-      if (p.y >= groundTop(p.x)) { if (p.ride && ground.has(p.x - area.x)) ground.shift(p.x - area.x, p.m, 34); else if (ground.has(p.x - area.x)) ground.add(p.x - area.x, Math.min(p.m, 40), 26); return false; }
+      // What leaves along the bottom comes back in on the windward side
+      if (p.low && !ground.rich && !ground.has(p.x - area.x)) { p.x = area.x + (p.x < area.x ? ground.w - 1 : 0); p.y = Math.min(p.y, groundTop(p.x) - 2); }
+      if (p.y >= groundTop(p.x)) return land(p);
       return p.x > area.x - 40 && p.x < area.x + area.w + 40 && p.t < 8;
     });
   }
@@ -1168,11 +1249,11 @@
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
     growSnow(slow);
-    drift.settle(dt, true, goals().drift); ground.settle(dt, false, goals().ground); clearControls(dt);
+    drift.settle(dt, true, goals().drift); ground.settle(dt, false, ground.form || goals().ground); clearControls(dt);
     drift.cave(dt, tossFrom(box.x, box.y)); ground.cave(dt, tossFrom(area.x, floorY()));
     if (pushed && !stillPushing()) pushed = null;
     stepFlakes(dt, now);
-    scour(drift, box.x, box.y, goals().coat, dt); scour(ground, area.x, floorY(), bare(), dt);
+    scour(drift, box.x, box.y, goals().coat, dt); pile(dt);
     stepCrumbs(dt); stepBalls(dt);
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3))) lastBusy = now;
     draw();
