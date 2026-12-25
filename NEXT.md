@@ -16,11 +16,11 @@
 
 9. Bottom snow must form drifts and piles in wind instead of evening out; good looks matter, realism does not, and the amount of snow may be changed for it (v0.18.0, slab model).
 
-10. Moving the mouse pushes the bottom snow around without destroying it, left-drag rolls a snowball there, right-drag digs as before (v0.19.0).
+Sweeping must roll up a snowball, never push waves or leave spikes.
 
-On the message box, sweeping must roll up a snowball, never push waves or leave spikes.
+10. Tried and reverted (user, 2026-12-25: "maybe that is not what I wanted"): moving pushes the bottom snow, left-drag rolls a ball there, right-drag digs. Code and notes are in commit 6624e93 (v0.19.0). The user is playing with the snow and will come back with what they want; don't rebuild it unasked.
 
-**State:** v0.19.0 committed (item 10; tested with scripted mouse events on the local test page only, not on claude.ai), nothing in progress; waiting to hear how pushing and rolling feel, and how the drifts look. "Right-drag works like it is now" was read as digging, not as picking up a handful. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**State:** v0.20.0 committed = v0.18.1 behaviour, only the version number differs; nothing in progress; waiting for the user's new idea for the bottom snow, and to hear how the drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.

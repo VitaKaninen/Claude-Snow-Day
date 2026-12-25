@@ -17,13 +17,7 @@ Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle
 - **Never make the canvas the first child of `main`:** claude.ai sets `padding-top` (138 px) on the first child to centre the message box; taking that slot shifts both the snow and the box.
 - The page can hold two `main`s; use `card.closest('main')`.
 - Ground snow is capped under controls near the bottom edge (`findRoom`/`roomAt`), or it buries the white "Recents" link. That link is outside the card's `main`: search the whole document. Not re-measured while the page is scrolled.
-- **Sweeping never moves snow ahead of the pointer** (user, 2026-12-23; pushing it, even capped, made waves). As in the original: the pointer digs a trench (`dig`/`cave`), and 44 px of steady sweep (<= 600 px/s) through the message box's snow rolls up a ball that is pushed along and grows (`gather`, `pushed`). This holds for the message box only.
-- **Bottom snow (user, 2026-12-25; the original only digs it):** plain movement pushes it (`shove`), left-drag rolls a ball that follows the pointer's x both ways (`roll`, `rolling`), right-drag digs it away as movement did before (`right`, `dig`). A left press on a ball picks it up. What must stay:
-  - Pushing loses no snow (sum of `ground.h` unchanged after 24 passes, `owed` 0): `put`/`slump` stop at `room`, and what does not fit goes behind the pointer.
-  - A pile more than 40 px above the local mean spills back behind the pointer, and `slump` relaxes the area for ~3 s, or pushing leaves tall spikes. `soften` needs its wide taper, or a kink shows where the area ends.
-  - `reshape` carries the pushed shape into `ground.form`, or `settle()` flattens it.
-  - Only a left-drag lets a pushed ball take bottom snow and grow; a merely nudged ball must not, or moving the mouse destroys snow again.
-  - The page menu is held back only after a right-drag that touched bottom snow (`right.dug`).
+- **Sweeping never moves snow ahead of the pointer** (user, 2026-12-23; pushing it, even capped, made waves). As in the original: the pointer digs a trench (`dig`/`cave`), and 44 px of steady sweep (<= 600 px/s) through the message box's snow rolls up a ball that is pushed along and grows (`gather`, `pushed`). Bottom snow is only dug, no ball.
 - A loose ball ploughs into snow instead of hopping on top: it may climb 1.2 px per px rolled (`touchLayer`).
 - **Pushed-ball growth is fitted to films of the original** (350 px/s sweep over 84 % of the box): 16 px of snow ends at 23.4 px radius, 29 px at 27.8. Mass per px pushed = 2.1 + 0.17 × depth ahead, none on a bare box, fading out from mass 4000 to 5000 so pushing never reaches the 5300 burst.
 - **Faking the date does not control the native snow:** with `Date` set to July 2027 after load and `/new` remounted, it stayed on (a check made once at load is not excluded). The date table in its code picks greetings.
