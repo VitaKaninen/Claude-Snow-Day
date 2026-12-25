@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.16.0
+// @version     0.16.1
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -718,7 +718,7 @@
       const pick = Math.random() * total, n = odds.findIndex((v) => v >= pick), i = way > 0 ? n : w - 1 - n;
       const top = baseY - h[i], got = -layer.shift(i, -45, 30, floor);
       if (got < 4 || crumbs.length >= CFG.maxCrumbs) continue;
-      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.3, 1), vy: -rand(40, 170), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2) });
+      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -rand(8, 42), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2) });
     }
   }
 
@@ -730,7 +730,7 @@
     crumbs = crumbs.filter((p) => {
       p.t += dt;
       const above = p.y;
-      if (p.ride) { p.vy += 130 * dt; p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt); }
+      if (p.ride) { p.vy += 34 * dt; p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt); }
       else { p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt; }
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride) drift.shift(p.x - box.x, p.m, 34); else drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
