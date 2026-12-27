@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.32.0
+// @version     0.33.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -358,7 +358,7 @@
   // ---- state
 
   let off = localStorage.getItem(KEY) === '1';
-  let host = null, card = null, back = null, front = null, button = null;
+  let host = null, card = null, back = null, front = null, cap = null, button = null;
   let look = DARK, sprites = null, grain = null;
   const area = { x: 0, y: 0, w: 0, h: 0 };
   const box = { x: 0, y: 0, w: 0, h: 0, r: 14 };
@@ -601,38 +601,32 @@
     // Never the first child: claude.ai pads whatever that is
     if (host.firstElementChild) host.firstElementChild.after(back); else host.append(back);
     host.append(front);
+    cap = make('z-index:7;'); document.body.append(cap);
     look = isDark() ? DARK : LIGHT;
     makeArt();
   }
 
   function unmount() {
     drop();
-    clearBar(false); bar = null;
+    bar = null; barHigh = 0;
     ungreet();
     pushed = null;
-    back?.remove(); front?.remove();
-    back = front = null;
+    back?.remove(); front?.remove(); cap?.remove();
+    back = front = cap = null;
     flakes = []; crumbs = []; shown = 0;
   }
 
-  // claude.ai's solid bar across the top hides the snow behind it: see-through while nothing is scrolled under it
-  let bar = null, barIn = [];
+  // claude.ai's solid bar across the top hides the snow behind it: the flakes there are drawn on a strip of their own in front
+  let bar = null, barHigh = 0;
   function findBar() {
-    if (bar?.isConnected) return;
-    bar = [...document.querySelectorAll('header')].find((e) => { const r = e.getBoundingClientRect(); return r.width > area.w * 0.5 && r.y <= area.y + 2 && r.bottom > area.y; }) || null;
-    barIn = [];
-    for (let e = bar?.parentElement; e; e = e.parentElement) barIn.push(e);
-  }
-  function clearBar(on) {
-    if (!bar) return;
-    const see = on && prefs.strip < bar.offsetHeight && !barIn.some((e) => e.scrollTop > 0);
-    if (see === (bar.style.backgroundColor === 'transparent')) return;
-    if (see) bar.style.setProperty('background-color', 'transparent', 'important'); else bar.style.removeProperty('background-color');
+    if (!bar?.isConnected) bar = [...document.querySelectorAll('header')].find((e) => { const r = e.getBoundingClientRect(); return r.width > area.w * 0.5 && r.y <= area.y + 2 && r.bottom > area.y; }) || null;
+    const high = bar ? bar.getBoundingClientRect().bottom - area.y : 0;
+    barHigh = high < 200 ? Math.max(60, Math.round(high)) : 60;
   }
 
   // Re-read positions; returns false when there is nothing to draw on
   function measure() {
-    if (!card?.isConnected || !back?.isConnected || !front?.isConnected) return false;
+    if (!card?.isConnected || !back?.isConnected || !front?.isConnected || !cap?.isConnected) return false;
     const a = host.getBoundingClientRect(), c = card.getBoundingClientRect();
     if (!c.width || !a.width) return false;
     const w = a.width, h = Math.min(a.height, innerHeight - a.y);
@@ -647,9 +641,9 @@
     Object.assign(area, { x: a.x, y: a.y, w, h });
     Object.assign(box, { x: c.x, y: c.y, w: c.width, h: c.height });
     const dpr = Math.min(2, devicePixelRatio || 1);
-    for (const v of [back, front]) {
-      const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
-      if (v.width !== pw || v.height !== ph) { v.width = pw; v.height = ph; v.style.width = `${w}px`; v.style.height = `${h}px`; }
+    for (const v of [back, front, cap]) {
+      const tall = v === cap ? barHigh : h, pw = Math.round(w * dpr), ph = Math.round(tall * dpr);
+      if (v.width !== pw || v.height !== ph) { v.width = pw; v.height = ph; v.style.width = `${w}px`; v.style.height = `${tall}px`; }
       const r = v.getBoundingClientRect();
       if (Math.abs(r.x - a.x) > 0.3 || Math.abs(r.y - a.y) > 0.3) {
         v.style.left = `${parseFloat(v.style.left) + a.x - r.x}px`;
@@ -892,7 +886,7 @@
     gusts = gusts.filter((g) => g.power > 0.03).slice(-80);
   }
 
-  function drawFlakes(c) {
+  function drawFlakes(c, over) {
     const small = Math.min(prefs.sizeMin, prefs.sizeMax) * look.size, more = Math.abs(prefs.sizeMax - prefs.sizeMin) * look.size;
     const late = clamp((clock - prefs.groundAfter * 60) / 5, 0, 1), high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
     const strip = prefs.strip, soft = Math.max(1, Math.min(60, strip * 60 / 44));
@@ -906,7 +900,9 @@
       const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - strip) / soft) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
       if (a <= 0.025) continue;
       const d = small + more * f.near;
-      c.drawImage(sprites, (f.seed * 6 | 0) % 6 * 24, Math.min(19, Math.round(a * 20) - 1) * 24, 24, 24, x - d / 2, y - d / 2, d, d);
+      const sx = (f.seed * 6 | 0) % 6 * 24, sy = Math.min(19, Math.round(a * 20) - 1) * 24;
+      if (over && f.y - d < barHigh) over.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
+      if (!over || f.y + d > barHigh) c.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
     }
   }
 
@@ -986,7 +982,7 @@
     if (!(ground.owed > 1)) return;
     const wait = waiting(), { room } = goals(), n = wait.length;
     const part = wait.map((_, c) => { const a = c * STEP, v = ground.h[Math.min(ground.w - 1, a)]; return v > room[a] - 6 ? 0 : lee?.cap.length === n ? 0.15 + ease(0, 50, lee.cap[c] - v) : 1; });
-    const sum = part.reduce((a, b) => a + b, 0), mass = ground.owed * (1 - Math.exp(-dt / 20));
+    const sum = part.reduce((a, b) => a + b, 0), mass = ground.owed * (1 - Math.exp(-dt / 8));
     if (!sum) return;
     for (let c = 0; c < n; c++) wait[c] += mass / STEP * part[c] / sum;
     ground.owed -= mass;
@@ -1074,8 +1070,17 @@
     const q = 1 / Math.hypot(1, slope);
     p.vt = along; p.vx = (along - away * slope) * q; p.vy = -(along * slope + away) * q;
   }
+  // Whether the wind there could keep a grain of this size sliding along: the bigger, the more wind it takes
+  function carried(p, slope) {
+    feelSnow(p.x - area.x);
+    const q = 1 / Math.hypot(1, slope), wind = (windX - windY * slope) * q;
+    return 4 / (1 + LAG * bulk(p)) * Math.abs(wind) - HEFT * Math.max(0, slope * Math.sign(wind)) > HEFT * RUB;
+  }
   // A grain in the air goes with the wind there and falls like any flake
   function fly(p, dt) {
+    // One that gets nowhere sticks, whatever it is doing: the big ones first
+    if (p.from === undefined || Math.abs(p.x - p.from) > 8) { p.from = p.x; p.since = p.t; }
+    else if (p.t - p.since > 1 - 0.7 * bulk(p) && p.y > groundTop(p.x) - 6) return rest(p);
     if (p.on) return skitter(p, dt);
     const was = p.x;
     waft(p, dt);
@@ -1098,7 +1103,7 @@
     const slope = tilt(p.x - area.x), q = 1 / Math.hypot(1, slope);
     const along = (p.vx - p.vy * slope) * q * rand(0.7, 0.95), hit = Math.max(0, (p.vx * slope + p.vy) * q);
     const away = hit * rand(0.2, 0.6) + Math.abs(along) * CFG.hop * rand(0, 0.4) * (1 + 0.6 * bulk(p));
-    p.on = away < 5;
+    p.on = away < 5 || !carried(p, slope);
     steer(p, slope, along, p.on ? 0 : away);
     return true;
   }
@@ -1111,16 +1116,17 @@
     if (p.still !== undefined) {
       p.still += dt; p.y = top - 1;
       if (wind * push <= 0 || Math.abs(push) < HEFT * p.grip) return p.still < 0.4 || rest(p);
-      p.still = undefined;
+      // Freed with a start, or it would stop again at once and lie there trembling
+      p.still = undefined; p.vt = Math.sign(push) * 9;
     }
     const v = p.vt + push * dt, rub = HEFT * RUB * dt, went = Math.abs(p.vt) * dt;
     const along = Math.abs(v) <= rub ? 0 : v - Math.sign(v) * rub;
     // Now and then it catches on the surface, mostly where a drift is growing; only a strong enough push frees it again
     const lack = lee ? ease(-15, 50, lee.cap[clamp(i / STEP | 0, 0, lee.cap.length - 1)] - ground.at(i)) : 1;
-    if (Math.abs(along) < 6 || Math.random() < went / 90 * (0.2 + 2.3 * lack)) { p.vt = 0; p.still = 0; p.grip = RUB - (0.1 + 0.35 * lack) * Math.log(1 - Math.random()); return true; }
+    if (Math.abs(along) < 6 || Math.random() < went / 90 * (0.2 + 2.3 * lack)) { p.vt = 0; p.still = 0; p.grip = RUB - (0.1 + 0.35 * lack) * (0.2 + 0.8 * big) * Math.log(1 - Math.random()); return true; }
     // Bumps in the snow make it hop; over a crest it flies on the way it was going
     const bend = (ground.at(clamp(i - 16, 0, ground.w - 1)) + ground.at(clamp(i + 16, 0, ground.w - 1)) - 2 * ground.at(i)) / 256;
-    const heavy = (sinking.slow + sinking.faster * big) * (3.5 + big * 2.5), hop = Math.random() < went / 12;
+    const heavy = (sinking.slow + sinking.faster * big) * (3.5 + big * 2.5), hop = Math.random() < went / 12 && carried(p, slope);
     steer(p, slope, along, hop ? Math.abs(along) * CFG.hop * rand(0.15, 0.7) * (1 + 0.6 * big) : 0);
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (!ground.has(p.x - area.x)) return leave(p);
@@ -1685,9 +1691,11 @@
 
   function draw() {
     const b = back.getContext('2d'), f = front.getContext('2d');
+    const t = barHigh ? cap.getContext('2d') : null;
+    t?.clearRect(area.x, area.y, area.w, barHigh);
     b.clearRect(area.x, area.y, area.w, area.h);
     f.clearRect(area.x, area.y, area.w, area.h);
-    drawFlakes(b);
+    drawFlakes(b, t);
     b.globalAlpha = shown; drawGround(b); b.globalAlpha = 1;
     f.globalAlpha = shown;
     const order = [...balls].sort((p, q) => q.y - p.y), low = (o) => o.rest && !o.on && o !== held;
@@ -1711,7 +1719,7 @@
     if (gap < (busy ? 12 : 30)) return;
     last = now;
     if (!measure()) { check(); return; }
-    greet(false); clearBar(true);
+    greet(false);
     const dt = Math.min(0.05, gap / 1000), slow = Math.min(7200, gap / 1000);
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
@@ -1735,7 +1743,7 @@
     if (here && (!card?.isConnected || !card.offsetWidth)) card = findCard();
     const usable = here && !!card?.isConnected && card.offsetWidth > 0;
     if (usable && !native && !off) {
-      if (!back?.isConnected || !front?.isConnected || !host?.contains(card)) { unmount(); mount(); }
+      if (!back?.isConnected || !front?.isConnected || !cap?.isConnected || !host?.contains(card)) { unmount(); mount(); }
       const want = isDark() ? DARK : LIGHT;
       if (want !== look) { look = want; makeArt(); }
       greet(true);

@@ -11,7 +11,7 @@
   const shot = (r, label) => {
     const c = film.getContext('2d'), x = (r % 2) * 680, y = (r / 2 | 0) * 212;
     c.fillStyle = '#222'; c.fillRect(x, y, 680, 212);
-    for (const v of document.querySelectorAll('canvas')) if (v !== film && v.style.pointerEvents === 'none') {
+    for (const v of document.querySelectorAll('canvas')) if (v !== film && v.height > 100 && v.style.pointerEvents === 'none') {
       const k = v.width / innerWidth; c.drawImage(v, 0, 437 * k, 1359 * k, 420 * k, x, y, 679, 212);
     }
     c.fillStyle = '#fa0'; c.fillText(label, x + 300, y + 14);
@@ -136,4 +136,22 @@ window.airTest = (wind = 95, seconds = 30) => {
   }
   const q = (l, f) => +l.sort((a, b) => a - b)[Math.floor(l.length * f)].toFixed(2);
   return Object.fromEntries(Object.entries(kind).map(([n, k]) => [n, { along: [q(k.x, 0.05), q(k.x, 0.5), q(k.x, 0.95)], backwards: +(k.x.filter((v) => v < 0).length / k.x.length).toFixed(2), up: [q(k.y, 0.5), q(k.y, 0.95)] }]));
+};
+// slowTest(): wind falls evenly from 120 to 0 in 40 s. Per size: how many grains are left at each wind, and at which wind they stuck;
+// `stuck` counts grains that stayed within 10 px for over 2 s without sticking
+window.slowTest = () => {
+  const S = claudeSnowDay, set = (v) => { S.prefs.windMin = S.prefs.windMax = S.state.weather.wind = S.state.weather.toWind = v; };
+  const size = (p) => (p.r < 1.19 ? 0 : p.r < 2.06 ? 1 : 2), left = {}, ends = [[], [], []], at = new Map(), stuck = new Set();
+  set(120); step(30);
+  let last = [];
+  for (let k = 0; k < 480; k++) {
+    const v = Math.max(0, 120 - k * 0.3); set(v); step(0.1);
+    const now = S.state.crumbs.filter((p) => p.low), live = new Set(now);
+    for (const p of last) if (!live.has(p)) ends[size(p)].push(v);
+    for (const p of now) { const a = at.get(p); if (!a || Math.abs(a.x - p.x) > 10) at.set(p, { x: p.x, k }); else if (k - a.k > 20) stuck.add(p); }
+    if (k % 50 === 0 || k === 479) left[Math.round(v) + (k === 479 ? ' (8 s calm)' : '')] = [0, 1, 2].map((s) => now.filter((p) => size(p) === s).length);
+    last = now;
+  }
+  const mid = (l) => { l = l.filter((v) => v < 60).sort((a, b) => a - b); return [l.length, l[l.length >> 1]?.toFixed()]; };
+  return { leftSmallMiddleBig: left, stuckWindBelow60: ends.map(mid), stuck: stuck.size };
 };

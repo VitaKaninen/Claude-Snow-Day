@@ -4,7 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = '''<!doctype html><html data-mode="dark"><head><meta charset="utf-8"><title>Snow test</title><style>
 body{margin:0;background:#1a1a1a;color:#eee;font-family:sans-serif}main{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:290px;box-sizing:border-box}
 h1{font-size:32px;font-weight:400;margin:0 0 20px}#card{width:656px;max-width:90%;height:103px;border-radius:14px;background:#303030}#rec{position:absolute;bottom:40px}</style></head>
-<body><main><div><h1><span data-new-page-greeting-text>Good evening, Tester</span></h1></div><div id="card" data-cds-part="composer-card"></div><a id="rec" href="#">Recents</a></main>
+<body><main><header style="position:fixed;top:0;left:0;right:2px;height:45px;background:#191919;z-index:6"></header><div><h1><span data-new-page-greeting-text>Good evening, Tester</span></h1></div><div id="card" data-cds-part="composer-card"></div><a id="rec" href="#">Recents</a></main>
 <script>
 // ?step: time stands still until step(seconds) is called
 if (location.search.includes('step')) { let now = 1000, next = []; performance.now = () => now; window.requestAnimationFrame = (f) => next.push(f);
