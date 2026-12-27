@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.35.0
+// @version     0.36.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -29,12 +29,12 @@
     airHold: 1.5,
     swirl: 2.2,
     stir: 1.6,
+    clumpFall: 165,
     hop: 1.5,
     wear: 12,
     grains: 120,
     gatherAfter: 44,
     gatherSpeed: 600,
-    maxMass: 5300,
     maxBalls: 12,
     maxCrumbs: 600,
     maxGrains: 1000,
@@ -1148,11 +1148,15 @@
   }
   // Blown snow moves like the flakes in the background: same wind, same falling speed, bigger is faster down
   const bulk = (p) => Math.sqrt(clamp((p.r - 0.9) / 2.6, 0, 1));
+  // Big grains are clumps: halfway between a flake and thrown snow, so they fall faster and the wind moves them less
+  const dense = (p) => clamp((p.r - 0.9) / 2.6, 0, 1);
+  const sink = (p) => mix(sinking.slow + sinking.faster * bulk(p), CFG.clumpFall, dense(p));
+  const catches = (p) => mix(3.5 + bulk(p) * 2.5, 3, dense(p));
   function waft(p, dt) {
     feel(p.x - area.x, Math.max(floorY() - p.y, ground.at(clamp(p.x - area.x, 0, ground.w - 1)) + 18));
-    const big = bulk(p), follow = Math.min(1, (3.5 + big * 2.5) * dt);
-    p.vx += (windX * (1.15 - 0.3 * big + p.ride) - p.vx) * follow;
-    p.vy += (sinking.slow + sinking.faster * big + sinking.lift + windY - p.vy) * follow;
+    const follow = Math.min(1, catches(p) * dt), share = mix(1.15, 0.5, dense(p));
+    p.vx += (windX * (share + p.ride) - p.vx) * follow;
+    p.vy += (sink(p) + sinking.lift + windY * share - p.vy) * follow;
   }
   // How hard lumps are thrown off the message box
   const bump = () => clamp((Math.abs(airflow) - 30) / 65, 0, 1.6);
@@ -1206,7 +1210,7 @@
     p.low = true; p.y = groundTop(p.x) - 1; p.still = undefined;
     const slope = tilt(p.x - area.x), q = 1 / Math.hypot(1, slope);
     const along = (p.vx - p.vy * slope) * q * rand(0.7, 0.95), hit = Math.max(0, (p.vx * slope + p.vy) * q);
-    const away = hit * rand(0.2, 0.6) + Math.abs(along) * CFG.hop * rand(0, 0.4) * (1 + 0.6 * bulk(p));
+    const away = hit * rand(0.2, 0.6) * (1 - 0.7 * dense(p)) + Math.abs(along) * CFG.hop * rand(0, 0.4) * (1 + 0.6 * bulk(p));
     p.on = away < 5 || !carried(p, slope);
     steer(p, slope, along, p.on ? 0 : away);
     return true;
@@ -1217,7 +1221,7 @@
     const i = p.x - area.x, was = p.x, top = groundTop(was), big = bulk(p), slope = tilt(i), q = 1 / Math.hypot(1, slope);
     feelSnow(i);
     // A swirl from the mouse can lift it off the snow
-    if (stir && windY < -1.5 * (sinking.slow + sinking.faster * big)) { p.on = false; p.still = undefined; p.vx = p.vt * q; p.vy = 0; p.y = top - 1; return true; }
+    if (stir && windY * mix(1.15, 0.5, dense(p)) < -1.5 * sink(p)) { p.on = false; p.still = undefined; p.vx = p.vt * q; p.vy = 0; p.y = top - 1; return true; }
     const catching = 4 / (1 + LAG * big), wind = (windX - windY * slope) * q, pull = p.vt * slope < 0 ? clamp(slope, -0.7 * RUB, 0.7 * RUB) : slope, push = catching * (wind - p.vt) - HEFT * pull;
     if (p.still !== undefined) {
       p.still += dt; p.y = top - 1;
@@ -1232,7 +1236,7 @@
     if (Math.abs(along) < 6 || Math.random() < went / 90 * (0.2 + 2.3 * lack)) { p.vt = 0; p.still = 0; p.grip = RUB - (0.1 + 0.35 * lack) * (0.2 + 0.8 * big) * Math.log(1 - Math.random()); return true; }
     // Bumps in the snow make it hop; over a crest it flies on the way it was going
     const bend = (ground.at(clamp(i - 16, 0, ground.w - 1)) + ground.at(clamp(i + 16, 0, ground.w - 1)) - 2 * ground.at(i)) / 256;
-    const heavy = (sinking.slow + sinking.faster * big) * (3.5 + big * 2.5), hop = Math.random() < went / 12 && carried(p, slope);
+    const heavy = sink(p) * catches(p), hop = Math.random() < went / 12 && carried(p, slope);
     steer(p, slope, along, hop ? Math.abs(along) * CFG.hop * rand(0.15, 0.7) * (1 + 0.6 * big) : 0);
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (!ground.has(p.x - area.x)) return leave(p);
@@ -1451,9 +1455,12 @@
 
   // ---- snowballs and snowmen
 
+  // Snowballs grow without a limit, except the window: a ball wider than this has nowhere to go. A big one picks up more per px
+  const canGrow = (b) => b.r < 0.3 * Math.min(area.w, area.h);
+  const wide = (b) => (canGrow(b) ? Math.max(1, b.r / 32) : 0);
   const carries = (b) => balls.some((o) => o.on === b);
   function newBall(x, y, mass) {
-    const b = { x, y, vx: 0, vy: 0, mass, r: radiusOf(mass), angle: Math.random() * 6, on: null, lean: 0, spin: 0, face: 0, scarf: false, gx: 0, gy: 0, rest: false, seed: Math.random() * 99 };
+    const b = { x, y, vx: 0, vy: 0, mass, r: radiusOf(mass), angle: Math.random() * 6, on: null, lean: 0, spin: 0, face: 0, scarf: false, gx: 0, gy: 0, hello: 0, waves: 1, hand: { side: 1, hold: 0, x: 0, y: 0 }, rest: false, seed: Math.random() * 99 };
     balls.push(b);
     if (balls.length > CFG.maxBalls) burst(balls.find((o) => o !== b && !o.face) || balls[0]);
     return b;
@@ -1464,6 +1471,12 @@
     balls = balls.filter((o) => o !== b);
     for (const o of balls) if (o.on === b) o.on = null;
     let left = b.mass;
+    // A big one falls apart into chunks you can see, which break up again where they land
+    for (const all = left; all > 5300 && left > 900;) {
+      const m = Math.min(left, rand(0.02, 0.07) * all), a = rand(0, 7), d = b.r * Math.sqrt(Math.random()) * 0.8;
+      left -= m;
+      crumbs.push(piece(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, b.vx * 0.4 + Math.cos(a) * d + rand(-60, 60), -rand(20, 160), m));
+    }
     if (left > 700 && overBox(b.x) && b.y < box.y) { drift.add(b.x - box.x, left * 0.45, b.r * 3); left *= 0.3; }
     spray(left, b.x, b.y, b.vx * 0.4, -120, b.r * 0.8, 150);
   }
@@ -1509,7 +1522,7 @@
     let deep = layer.at(clamp(b.x - ox, 0, layer.w - 1));
     if (b === held) {
       const roll = Math.abs(dx), snow = layer.near(b.x - ox, b.r + 34);
-      if (roll > 0.02 && baseY - bottom < snow - 4 && b.mass < CFG.maxMass - 100) b.mass += roll * Math.min(5, snow * 0.25);
+      if (roll > 0.02 && baseY - bottom < snow - 4) b.mass += roll * Math.min(5, snow * 0.25) * wide(b);
       if (bottom > baseY) { b.y = baseY - inset; b.vy = Math.min(0, b.vy); }
       return false;
     }
@@ -1521,15 +1534,14 @@
     b.rest = true;
     const roll = Math.abs(dx);
     if (roll > 0.02 && Math.abs(b.vx) > 25) {
-      const got = layer.take(b.x - ox, b.r, roll * 4 / b.r * Math.max(0, 1 - b.mass / 6000), b === pushed ? 0.8 : 0);
-      if (b !== pushed) b.mass += got;
+      const got = layer.take(b.x - ox, b.r, roll * 4 / b.r * 1 / (1 + b.mass / 6000), b === pushed ? 0.8 : 0);
+      if (b !== pushed) b.mass += canGrow(b) ? got : 0;
       else {
         const ahead = layer.at(clamp(b.x - ox + Math.sign(dx) * (b.r + 44), 0, layer.w - 1));
-        b.mass += roll * Math.min(1, ahead / 4) * (2.1 + 0.17 * Math.min(ahead, 60)) * clamp((5000 - b.mass) / 1000, 0, 1);
+        b.mass += roll * Math.min(1, ahead / 4) * (2.1 + 0.17 * Math.min(ahead, 60)) * wide(b);
       }
     }
     if (b !== pushed) { b.vx *= Math.exp(-2.6 * dt); if (Math.abs(b.vx) < 5) b.vx = 0; }
-    if (b.mass >= CFG.maxMass) { burst(b); return true; }
     return false;
   }
 
@@ -1537,12 +1549,12 @@
     const px = b.x, py = b.y;
     b.rest = false;
     if (b === held) {
-      const k = 1700 / (1 + b.mass / 900), damp = 1.7 * Math.sqrt(k);
+      const k = 1700 / (1 + Math.min(b.mass, 9000) / 900), damp = 1.7 * Math.sqrt(k);
       b.vx += ((mouse.x - b.x) * k - b.vx * damp) * dt;
       b.vy += ((mouse.y - b.y) * k - b.vy * damp) * dt;
     } else {
       if (b === pushed) {
-        const k = 1500 / (1 + b.mass / 1500), pull = Math.max(0, (mouse.x - b.x) * pushWay + b.r + 3);
+        const k = 1500 / (1 + Math.min(b.mass, 9000) / 1500), pull = Math.max(0, (mouse.x - b.x) * pushWay + b.r + 3);
         b.vx += (pushWay * pull * k - b.vx * 1.8 * Math.sqrt(k)) * dt;
       } else b.vx -= b.vx * 0.5 * dt;
       b.vy += GRAVITY * dt;
@@ -1579,7 +1591,7 @@
       if (a.on || b.on) continue;
       const [big, small] = a.mass > b.mass ? [a, b] : [b, a];
       if (big.mass > small.mass * 3 && small !== held && !carries(small) && !carries(big) && Math.abs(big.vx) > 20 && Math.abs(dy) < big.r) {
-        big.mass = Math.min(CFG.maxMass - 1, big.mass + small.mass);
+        big.mass += small.mass;
         if (small === pushed) pushed = big;
         balls = balls.filter((o) => o !== small);
         continue;
@@ -1619,7 +1631,29 @@
         b.r = radiusOf(b.mass);
         b.gx += (clamp((mouse.x - b.x) / 60, -1, 1) - b.gx) * Math.min(1, 9 * dt);
         b.gy += (clamp((mouse.y - b.y) / 70, -1, 1) - b.gy) * Math.min(1, 9 * dt);
-      } else b.face = 0;
+        greetMouse(b, dt);
+      } else { b.face = b.hello = b.hand.hold = 0; }
+    }
+  }
+  // Where an arm starts and how long it is
+  const shoulder = (b, side) => [b.on.x + side * b.on.r * 0.86, b.on.y - b.on.r * 0.22, 5 + b.on.r * 0.36];
+  const WAVE = 1.9;
+  // The snowman waves while the mouse is near, and takes hold of it where an arm can reach
+  function greetMouse(b, dt) {
+    const h = b.hand, there = !mouse.away && !held && b.face > 2.2, side = mouse.x < b.on.x ? -1 : 1;
+    const inReach = (s, k) => { const [x, y, len] = shoulder(b, s); return (mouse.x - x) * s > -3 && Math.hypot(mouse.x - x, mouse.y - y) < (len * 1.8 + 12) * k; };
+    const holds = there && (h.hold > 0.05 && inReach(h.side, 1.15) || inReach(side, 1));
+    if (holds && !(h.hold > 0.05 && inReach(h.side, 1.15))) {
+      if (h.side !== side || h.hold < 0.05) { const [x, y, len] = shoulder(b, side); h.side = side; h.x = x + side * Math.cos(0.55) * len; h.y = y - Math.sin(0.55) * len; h.hold = 0; }
+    }
+    h.hold = clamp(h.hold + (holds ? 7 : -4) * dt, 0, 1);
+    if (holds) { const k = Math.min(1, 25 * dt); h.x += (mouse.x - h.x) * k; h.y += (mouse.y - h.y) * k; }
+    // One wave, a pause, and again; a wave once begun is finished
+    const near = there && Math.hypot(mouse.x - b.x, mouse.y - b.on.y) < 170 + b.on.r && performance.now() - lastInput < 8000;
+    if (b.hello > 0 || (near && !holds)) {
+      if (!b.hello) b.waves = side;
+      b.hello += dt;
+      if (b.hello > WAVE + 2.5 || (b.hello > WAVE && !near)) b.hello = 0;
     }
   }
 
@@ -1769,10 +1803,15 @@
   function drawFace(c, b) {
     const t = b.face - 0.25;
     if (t <= 0) return;
-    const pop = 1 - Math.exp(-7 * t) * Math.cos(14 * t), r = b.r, body = b.on;
+    const pop = 1 - Math.exp(-7 * t) * Math.cos(14 * t), r = b.r;
+    const swing = (t) => Math.sin(clamp(t / WAVE, 0, 1) * Math.PI) * (0.4 + 0.3 * Math.sin(t * 15));
     const arm = (side) => {
-      const wave = side > 0 ? Math.sin(Math.min(1, t / 1.9) * Math.PI) * (0.3 + 0.27 * Math.sin(t * 15)) : 0;
-      const len = (5 + body.r * 0.36) * pop, a = 0.55 + wave, x = body.x + side * body.r * 0.86, y = body.y - body.r * 0.22;
+      const wave = Math.max(0, side > 0 ? swing(t) : 0, side === b.waves ? swing(b.hello) : 0), [x, y, long] = shoulder(b, side), h = b.hand;
+      let len = long * pop, a = 0.55 + wave;
+      if (h.side === side && h.hold > 0) {
+        const k = ease(0, 1, h.hold), dx = mix(side * Math.cos(a) * len, h.x - x, k) * side, dy = mix(Math.sin(a) * len, y - h.y, k);
+        len = Math.hypot(dx, dy); a = Math.atan2(dy, dx);
+      }
       const at = (k, turn) => [x + side * Math.cos(a + turn) * len * k, y - Math.sin(a + turn) * len * k];
       c.beginPath(); c.moveTo(x, y);
       c.quadraticCurveTo(...at(0.5, -0.14), ...at(1, 0));
@@ -1780,7 +1819,7 @@
       c.moveTo(...at(0.68, -0.04)); c.lineTo(...at(0.98, -0.38));
       c.stroke();
     };
-    c.strokeStyle = look.twig; c.lineWidth = 2; c.lineCap = 'round';
+    c.strokeStyle = look.twig; c.lineWidth = Math.max(2, b.on.r * 0.07); c.lineCap = 'round';
     arm(-1); arm(1);
     if (b.scarf) {
       c.fillStyle = '#c66146';
@@ -1842,7 +1881,7 @@
     stepFlakes(dt, now);
     scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt);
     stepCrumbs(dt); stepBalls(dt);
-    if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3))) lastBusy = now;
+    if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3) || (b.hello > 0 && b.hello < WAVE) || b.hand.hold > 0 && b.hand.hold < 1)) lastBusy = now;
     draw();
   }
 
@@ -1874,6 +1913,7 @@
   const still = { x: -1e4, y: -1e4 };
   addEventListener('pointermove', (e) => {
     if (Math.hypot(e.clientX - still.x, e.clientY - still.y) > 4) { still.x = e.clientX; still.y = e.clientY; touched(); }
+    mouse.away = false;
     if (!running || panel?.contains(e.target)) return;
     const now = e.timeStamp, fresh = now - mouse.at > 250;
     if (!fresh) {
@@ -1905,6 +1945,7 @@
   addEventListener('mouseup', drop, true);
   addEventListener('click', shakeSpark, true);
   addEventListener('blur', drop);
+  document.documentElement.addEventListener('pointerleave', () => { mouse.away = true; });
   for (const type of ['keydown', 'wheel', 'pointerdown']) addEventListener(type, touched, { passive: true, capture: true });
   addEventListener('focus', wake);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
