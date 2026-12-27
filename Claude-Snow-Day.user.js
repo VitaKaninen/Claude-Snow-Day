@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.27.0
+// @version     0.28.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -856,11 +856,22 @@
     const t = clock / seconds, n = Math.floor(t);
     return mix(noise(x, seed + n % 997), noise(x, seed + (n + 1) % 997), ease(0, 1, t - n));
   }
+  // Snow blown off the page or cleared from under controls returns as an even snowfall, mostly where hills have room
+  function snowfall(dt) {
+    if (!(ground.owed > 1)) return;
+    const wait = waiting(), { room } = goals(), n = wait.length;
+    const part = wait.map((_, c) => { const a = c * STEP, v = ground.h[Math.min(ground.w - 1, a)]; return v > room[a] - 6 ? 0 : lee?.cap.length === n ? 0.15 + ease(0, 50, lee.cap[c] - v) : 1; });
+    const sum = part.reduce((a, b) => a + b, 0), mass = ground.owed * (1 - Math.exp(-dt / 20));
+    if (!sum) return;
+    for (let c = 0; c < n; c++) wait[c] += mass / STEP * part[c] / sum;
+    ground.owed -= mass;
+  }
   function pile(dt) {
     surface(dt);
     const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
+    snowfall(dt);
     lee = null;
-    ground.aloft = waiting().reduce((a, b) => a + b, 0) * STEP + crumbs.reduce((a, p) => a + (p.low ? p.m : 0), 0);
+    ground.aloft = (ground.owed || 0) + waiting().reduce((a, b) => a + b, 0) * STEP + crumbs.reduce((a, p) => a + (p.low ? p.m : 0), 0);
     if (force <= 0 || ground.peak() < 6) return;
     const { h, w } = ground, n = waiting().length, goal = goals().ground, { room } = goals();
     const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), open = new Float64Array(n), raw = new Float64Array(n), rate = new Float64Array(n);
@@ -878,6 +889,7 @@
     }
     for (let k = 0, top = 0; k < n; k++) { const c = way > 0 ? k : n - 1 - k; top = Math.max(cell[c], top - steep * 0.55 * STEP); open[c] = 1 - ease(0.5, 7, top - cell[c]); }
     ground.rich = mass > want * 1.02;
+    if (ground.rich) ground.owed = 0;
     lee = { open, cap, way, steep };
     // Wear: the higher the faster, most on the side facing the wind and on what sticks out, none in shelter
     const at = (c) => cell[clamp(c, 0, n - 1)];
@@ -890,7 +902,7 @@
     for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * open[c] * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
     // Every bit taken off flies: heavier grains, then less wear, when the air is full
     const grains = crumbs.reduce((k, p) => k + (p.ride ? 1 : 0), 0), free = Math.min(MAX_GRAINS - grains, CFG.maxCrumbs - crumbs.length);
-    const size = clamp(total / 70, 26, 110), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
+    const size = clamp(total / 160, 12, 110), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
     let sum = 0;
     for (let i = 0; i < w; i++) {
       const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, d = Math.min(n - 1, c + 1);
@@ -905,14 +917,15 @@
       while (c < n - 1 && (pick -= took[c]) > 0) c++;
       loft(clamp((c + Math.random()) * STEP, 0, w - 1), size);
     }
-    // Snow cleared from under controls blows back in from the windward side
-    if (ground.rich) ground.owed = 0;
-    if (ground.owed > size && free > 60) { ground.owed -= size; loft(way > 0 ? 0 : w - 1, size); }
   }
-  // How far a grain flies before it starts to fall: farther in harder wind
-  const flight = () => Math.abs(airflow) * rand(0.7, 2.6);
+  // Bigger grains fly lower, sink sooner and steeper; harder wind carries all of them farther
+  function launch(p) {
+    const big = Math.sqrt(clamp((p.r - 0.9) / 2.6, 0, 1));
+    p.low = true; p.reach = Math.abs(airflow) * (1 - 0.85 * big) * rand(0.4, 1.1); p.high = 7 + (1 - big) * rand(4, 22); p.glide = 0.12 + 0.4 * big + rand(0, 0.06);
+    return p;
+  }
   function loft(i, m) {
-    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - rand(1, 4), vx: airflow * rand(0.8, 1.2), vy: 0, m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true, reach: flight(), high: rand(7, 30), glide: 0.06 + 0.45 * Math.random() ** 2 });
+    crumbs.push(launch({ x: area.x + i, y: floorY() - ground.at(i) - rand(1, 4), vx: airflow * rand(0.8, 1.2), vy: 0, m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2) }));
   }
   // A grain hugs the side facing the wind up to the crest; past it the wind carries it level, then it sinks slowly
   function fly(p, dt) {
@@ -927,12 +940,8 @@
     const aim = up ? (over < 0 ? pace * Math.max(over / 40, fall - 0.18) : pace * 0.03) : Math.max(10, pace * p.glide);
     p.vy += (aim - p.vy) * Math.min(1, (up ? 10 : 5) * dt);
     p.x += p.vx * dt; p.y += p.vy * dt;
-    // What leaves along the bottom comes back in on the windward side
-    if (!ground.has(p.x - area.x)) {
-      if (ground.rich) return false;
-      p.x = area.x + (p.x < area.x ? ground.w - 1 : 0); p.y = Math.min(p.y, groundTop(p.x) - 2);
-      return true;
-    }
+    // What leaves the page is gone; `snowfall` makes up for it
+    if (!ground.has(p.x - area.x)) { if (!ground.rich) ground.owed = (ground.owed || 0) + p.m; return false; }
     const deep = p.y - groundTop(p.x);
     if (deep < 0) return true;
     // It stops at the foot of a wall
@@ -945,7 +954,7 @@
     const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1);
     if (lee && p.t < 9) {
       const full = ground.at(p.x - area.x) > lee.cap[c];
-      if (full || Math.random() < 0.72 * lee.open[c]) { p.low = true; p.reach = flight(); p.high = rand(7, 30); p.y = groundTop(p.x) - 1; p.glide = 0.06 + 0.45 * Math.random() ** 2; p.vy = -Math.abs(p.vx) * rand(0, 0.1); return true; }
+      if (full || Math.random() < clamp(0.98 - 0.27 * p.r, 0.1, 0.75) * lee.open[c]) { launch(p); p.y = groundTop(p.x) - 1; p.vy = -Math.abs(p.vx) * rand(0, 0.1); return true; }
     }
     return rest(p);
   }

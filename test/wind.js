@@ -43,11 +43,12 @@
 }
 // pathTest(): after windTest, draws the paths of grains and measures their angle to the snow below as they come down
 window.pathTest = () => {
-  const S = claudeSnowDay, { area } = S.state, top = (x) => area.y + area.h - S.state.ground.at(x - area.x), paths = new Map(), done = [];
+  const S = claudeSnowDay, { area } = S.state, top = (x) => area.y + area.h - S.state.ground.at(x - area.x), paths = new Map(), whole = new Map(), done = [];
   for (let k = 0; k < 300; k++) {
     step(0.03);
     const live = new Set(S.state.crumbs);
     for (const p of live) if (p.low) { const q = paths.get(p) || []; const l = q[q.length - 1]; if (l && (Math.abs(p.x - l[0]) > 200 || p.reach > l[2] + 1)) { done.push(q); paths.set(p, [[p.x, p.y, p.reach]]); } else { q.push([p.x, p.y, p.reach]); paths.set(p, q); } }
+    for (const p of live) if (p.low) { const w = whole.get(p) || { from: p.x, r: p.r }; w.to = p.x; whole.set(p, w); }
     for (const [p, q] of paths) if (!live.has(p)) { done.push(q); paths.delete(p); }
   }
   const film = document.createElement('canvas'); film.width = innerWidth; film.height = innerHeight;
@@ -62,5 +63,6 @@ window.pathTest = () => {
   }
   for (const q of long.filter((_, i) => i % Math.ceil(long.length / 50) === 0)) { c.beginPath(); q.forEach(([x, y]) => c.lineTo(x, y)); c.strokeStyle = '#fa0'; c.stroke(); }
   const at = (l, t) => +l.sort((x, y) => x - y)[Math.floor(l.length * t)]?.toFixed();
-  return { paths: long.length, downAngle: [at(steep, 0.5), at(steep, 0.9)], upAngle: [at(jump, 0.5), at(jump, 0.9)] };
+  const far = (a, b) => at([...whole].filter(([p, w]) => !S.state.crumbs.includes(p) && w.r >= a && w.r < b).map(([, w]) => Math.abs(w.to - w.from)), 0.5);
+  return { travelSmallMiddleBig: [far(0, 1.3), far(1.3, 2.2), far(2.2, 9)], paths: long.length, downAngle: [at(steep, 0.5), at(steep, 0.9)], upAngle: [at(jump, 0.5), at(jump, 0.9)] };
 };
