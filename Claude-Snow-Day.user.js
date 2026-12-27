@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.33.0
+// @version     0.34.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -28,14 +28,16 @@
     airShelter: 2,
     airHold: 1.5,
     swirl: 2.2,
+    stir: 1.6,
     hop: 1.5,
     wear: 12,
-    lumps: 40,
+    grains: 120,
     gatherAfter: 44,
     gatherSpeed: 600,
     maxMass: 5300,
     maxBalls: 12,
     maxCrumbs: 600,
+    maxGrains: 1000,
   };
   const KEY = 'claude-snow-day.off';
   const PREFS_KEY = 'claude-snow-day.settings';
@@ -359,12 +361,12 @@
 
   let off = localStorage.getItem(KEY) === '1';
   let host = null, card = null, back = null, front = null, cap = null, button = null;
-  let look = DARK, sprites = null, grain = null;
+  let look = DARK, sprites = null, lumps = null, grain = null;
   const area = { x: 0, y: 0, w: 0, h: 0 };
   const box = { x: 0, y: 0, w: 0, h: 0, r: 14 };
-  const mouse = { x: -1e4, y: -1e4, lx: null, ly: 0, speed: 0, seen: false };
+  const mouse = { x: -1e4, y: -1e4, at: -1e4, speed: 0, seen: false };
   let drift = new Layer(1, 1), ground = new Layer(1, 5);
-  let controls = [], flakes = [], crumbs = [], balls = [], gusts = [];
+  let controls = [], flakes = [], crumbs = [], balls = [];
   let pushed = null, pushWay = 1, gathered = 0, tossed = 0;
   let held = null, running = false, last = 0, clock = 0, shown = 0, lastInput = performance.now(), lastBusy = 0, lastLayout = 0;
 
@@ -420,6 +422,10 @@
     g.putImageData(d, 0, 0);
     grain = front.getContext('2d').createPattern(t, 'repeat');
     drift.art = ground.art = null;
+    lumps = canvas(8 * 32, 32);
+    const l = lumps.getContext('2d');
+    l.fillStyle = look.crumb;
+    for (let k = 0; k < 8; k++) lumpPath(l, k * 32 + 16, 16, 12, k * 0.8);
   }
 
   const ICON = '<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -809,34 +815,98 @@
   }
   // Wind at a point, i px from the left and z px above the page's bottom, into windX and windY (down)
   function feel(i, z) {
-    if (!flow || Math.abs(airflow) < 5) { windX = airflow; windY = 0; return; }
-    const { n, m, row, u, v, way } = flow, a = (way > 0 ? i : area.w - i) / MESH, b = z / MESH, k = Math.abs(airflow) / UNIT;
-    windX = way * k * read(u, row, n, m, a, b - 0.5); windY = -k * read(v, row, n, m, a - 0.5, b);
+    windX = airflow; windY = 0;
+    if (flow && Math.abs(airflow) >= 5) {
+      const { n, m, row, u, v, way } = flow, a = (way > 0 ? i : area.w - i) / MESH, b = z / MESH, k = Math.abs(airflow) / UNIT;
+      windX = way * k * read(u, row, n, m, a, b - 0.5); windY = -k * read(v, row, n, m, a - 0.5, b);
+    }
+    if (!stir) return;
+    const a = i / MESH, b = (area.h - z) / MESH, k = prefs.gust / 100;
+    windX += k * read(stir.u, stir.row, stir.n, stir.m, a, b - 0.5); windY += k * read(stir.v, stir.row, stir.n, stir.m, a - 0.5, b);
   }
   // The same just above the snow
   const feelSnow = (i) => feel(i, ground.at(clamp(i, 0, ground.w - 1)) + 18);
 
-  // Pointer gusts summed on a coarse grid that the flakes read from
-  const CELL = 40;
-  let airX = new Float32Array(0), airY = airX, airW = 0;
-  function blow(push) {
-    const rows = Math.ceil(area.h / CELL) + 3;
-    airW = Math.ceil(area.w / CELL) + 2;
-    if (airX.length !== airW * rows) { airX = new Float32Array(airW * rows); airY = new Float32Array(airW * rows); }
-    airX.fill(0); airY.fill(0);
-    for (const g of gusts) {
-      const px = g.x - area.x, py = g.y - area.y + CELL;
-      const r0 = Math.max(0, Math.ceil((py - 316) / CELL)), r1 = Math.min(rows - 1, Math.floor((py + 316) / CELL));
-      const c0 = Math.max(0, Math.ceil((px - 316) / CELL)), c1 = Math.min(airW - 1, Math.floor((px + 316) / CELL));
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const dx = c * CELL - px, dy = r * CELL - py, k = g.power * Math.exp(-(dx * dx + dy * dy) / 22000), i = r * airW + c;
-        airX[i] += g.vx * k; airY[i] += g.vy * k;
+  // ---- air stirred by the pointer: the same kind of fluid model over the whole page, y pointing down.
+  // The pointer drags the air along and leaves swirls behind it, turning left and right by turns
+  const TICK = 1 / 30;
+  let stir = null;
+  function makeStir() {
+    const n = Math.ceil(area.w / MESH), m = Math.ceil(area.h / MESH), F = () => new Float32Array((n + 2) * (m + 2));
+    stir = { n, m, w: area.w, tall: area.h, row: n + 2, u: F(), v: F(), u2: F(), v2: F(), p: F(), deep: new Float32Array(n + 1), moves: [], eddies: [], went: 0, side: 1, due: 0, power: 0 };
+  }
+  // The pointer went from (x0, y0) to (x1, y1), page px, at `speed` px/s
+  function wave(x0, y0, x1, y1, speed) {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if (!prefs.gust || len < 1 || speed < 30 || !area.w) return;
+    if (!stir || stir.w !== area.w || stir.tall !== area.h) makeStir();
+    const dx = (x1 - x0) / len, dy = (y1 - y0) / len, hard = Math.min(1, speed / 1100);
+    if (stir.moves.length < 40) stir.moves.push({ x: (x0 - area.x) / MESH, y: (y0 - area.y) / MESH, dx, dy, len: len / MESH, speed: 330 * hard ** 0.8 });
+    if (speed < 200) return;
+    stir.went += len;
+    while (stir.went > stir.gap || !stir.gap) {
+      if (stir.gap) {
+        const back = Math.min(len, stir.went -= stir.gap), size = rand(1.5, 3.2), off = stir.side * size * 0.8;
+        stir.eddies.push({ a: (x1 - dx * back - area.x) / MESH - dy * off, b: (y1 - dy * back - area.y) / MESH + dx * off, size, turn: -stir.side * rand(300, 560) * CFG.stir * hard, t: 0, life: rand(1, 2.2) });
+        stir.side = -stir.side;
+      }
+      stir.gap = rand(50, 120);
+    }
+    if (stir.eddies.length > 40) stir.eddies.splice(0, stir.eddies.length - 40);
+  }
+  function stepStir(dt) {
+    if (!stir) return;
+    if (stir.w !== area.w || stir.tall !== area.h) { stir = null; return; }
+    for (stir.due = Math.min(0.07, stir.due + dt); stir && stir.due >= TICK;) { stir.due -= TICK; tickStir(TICK); }
+  }
+  function tickStir(dt) {
+    const { n, m, row, u, v, u2, v2, p, deep } = stir, k = dt / MESH, fade = Math.exp(-dt / 1.3), carry = airflow;
+    // First row under the snow, per column
+    for (let c = 0; c < n; c++) deep[c] = Math.ceil((area.h - ground.h[Math.min(ground.w - 1, (c + 0.5) * MESH | 0)]) / MESH - 0.5);
+    for (let d = 0; d < m; d++) for (let c = 0; c <= n; c++) {
+      const i = d * row + c;
+      u2[i] = fade * read(u, row, n, m, c - k * (u[i] + carry), d - k * read(v, row, n, m, c - 0.5, d + 0.5));
+      v2[i] = fade * read(v, row, n, m, c - k * (read(u, row, n, m, c + 0.5, d - 0.5) + carry), d - k * v[i]);
+    }
+    for (const g of stir.moves) {
+      const x1 = g.x + g.dx * g.len, y1 = g.y + g.dy * g.len;
+      const near = (x, y) => { const t = clamp((x - g.x) * g.dx + (y - g.y) * g.dy, 0, g.len), a = x - g.x - g.dx * t, b = y - g.y - g.dy * t; return Math.exp(-(a * a + b * b) / 4.5); };
+      for (let d = Math.max(0, Math.floor(Math.min(g.y, y1) - 5)); d <= Math.min(m - 1, Math.max(g.y, y1) + 5); d++) for (let c = Math.max(0, Math.floor(Math.min(g.x, x1) - 5)); c <= Math.min(n, Math.max(g.x, x1) + 5); c++) {
+        const i = d * row + c;
+        u2[i] += (g.dx * g.speed - u2[i]) * 0.5 * near(c, d + 0.5);
+        v2[i] += (g.dy * g.speed - v2[i]) * 0.5 * near(c + 0.5, d);
       }
     }
-    for (let i = 0; i < airX.length; i++) {
-      const v2 = airX[i] ** 2 + airY[i] ** 2;
-      if (v2) { const k = push * 0.4 / Math.sqrt(1 + v2 / 115600); airX[i] *= k; airY[i] *= k; }
+    stir.moves.length = 0;
+    for (const e of stir.eddies) {
+      e.t += dt; e.a += k * (read(u, row, n, m, e.a, e.b - 0.5) + carry); e.b += k * read(v, row, n, m, e.a - 0.5, e.b);
+      const push = e.turn * dt * Math.sin(Math.PI * Math.min(1, e.t / e.life)) * 1.6 / e.size, far = e.size * 2.5;
+      for (let d = Math.max(0, Math.floor(e.b - far)); d <= Math.min(m - 1, e.b + far); d++) for (let c = Math.max(0, Math.floor(e.a - far)); c <= Math.min(n, e.a + far); c++) {
+        const i = d * row + c, ux = c - e.a, uy = d + 0.5 - e.b, vx = c + 0.5 - e.a, vy = d - e.b;
+        u2[i] -= push * uy * Math.exp(-(ux * ux + uy * uy) / (e.size * e.size));
+        v2[i] += push * vx * Math.exp(-(vx * vx + vy * vy) / (e.size * e.size));
+      }
     }
+    stir.eddies = stir.eddies.filter((e) => e.t < e.life && e.a > -4 && e.a < n + 4);
+    // The air goes round the snow and out over the page's edges
+    const openX = (c, d) => d < Math.min(deep[Math.max(0, c - 1)], deep[Math.min(n - 1, c)]), openY = (c, d) => d < deep[Math.min(n - 1, c)];
+    for (let d = 0; d < m; d++) for (let c = 0; c <= n; c++) { const i = d * row + c; if (!openX(c, d)) u2[i] = 0; if (!openY(c, d)) v2[i] = 0; }
+    for (let pass = 0; pass < 16; pass++) for (let d = 0; d < m; d++) for (let c = (d + pass) & 1; c < n; c += 2) {
+      if (d >= deep[c]) continue;
+      const i = d * row + c, l = openX(c, d), g = openX(c + 1, d), f = d + 1 < deep[c];
+      const out = u2[i + 1] - u2[i] + (f ? v2[i + row] : 0) - v2[i], q = l + g + f + 1;
+      const around = (l && c ? p[i - 1] : 0) + (g && c < n - 1 ? p[i + 1] : 0) + (d ? p[i - row] : 0) + (f && d < m - 1 ? p[i + row] : 0);
+      p[i] += 1.6 * ((around - out) / q - p[i]);
+    }
+    let most = 0;
+    for (let d = 0; d < m; d++) for (let c = 0; c <= n; c++) {
+      const i = d * row + c;
+      if (openX(c, d)) u2[i] -= (c < n ? p[i] : 0) - (c ? p[i - 1] : 0);
+      if (c < n && openY(c, d)) v2[i] -= p[i] - (d ? p[i - row] : 0);
+      most = Math.max(most, Math.abs(u2[i]), Math.abs(v2[i]));
+    }
+    stir.u = u2; stir.u2 = u; stir.v = v2; stir.v2 = v; stir.power = most;
+    if (most < 4 && !stir.eddies.length) stir = null;
   }
 
   // Back in through the top or the windward side, in the shares an endless sky would send
@@ -850,27 +920,20 @@
     stepWeather(dt); stepAir(dt);
     // A blizzard started by hand: 12 s to full strength, 6 s to stop
     calledUp = clamp(calledUp + (called ? dt / 12 : -dt / 6), 0, 1);
-    const s = storm(now), power = prefs.stormPower / 100, push = prefs.gust / 100;
+    const s = storm(now), power = prefs.stormPower / 100;
     const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (weather.flow + 36 * power * s ** stormCurve())));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
     const wind = weather.wind + power * s * s * air.speed;
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
-    const windy = gusts.length > 0, lift = 30 * power * s, roof = box.y - drift.peak() - 4;
-    if (windy) blow(push);
+    const lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     airflow = wind; sinking = { slow, faster, lift };
-    stepFlow(dt);
-    const rows = flow?.tall === area.h && Math.abs(wind) >= 5;
+    stepFlow(dt); stepStir(dt);
+    const rows = stir || (flow?.tall === area.h && Math.abs(wind) >= 5);
     for (const f of flakes) {
-      let gx = 0, gy = 0, side = wind;
+      let gy = 0, side = wind;
       if (rows && f.y > 0) { feel(f.x, area.h - f.y); side = windX; gy = windY; }
-      if (windy) {
-        const u = f.x / CELL, v = f.y / CELL + 1, c = u | 0, r = v | 0, fu = u - c, fv = v - r, i = r * airW + c;
-        const a = (1 - fu) * (1 - fv), b = fu * (1 - fv), d = (1 - fu) * fv, e = fu * fv;
-        gx = airX[i] * a + airX[i + 1] * b + airX[i + airW] * d + airX[i + airW + 1] * e;
-        gy += airY[i] * a + airY[i + 1] * b + airY[i + airW] * d + airY[i + airW + 1] * e;
-      }
       const follow = Math.min(1, (3.5 + f.near * 2.5) * dt);
-      f.vx += (gx + side * (0.6 + f.near) - f.vx) * follow;
+      f.vx += (side * (0.6 + f.near) - f.vx) * follow;
       f.vy += (gy + lift - f.vy) * follow;
       f.x += f.vx * dt;
       const blown = wind * (0.6 + f.near);
@@ -882,8 +945,6 @@
     }
     // After a storm the extra flakes fall out, while enough come back in for normal snow
     if (flakes.length > want) flakes = flakes.filter((f) => !f.spent);
-    for (const g of gusts) g.power *= Math.exp(-dt / 1.05);
-    gusts = gusts.filter((g) => g.power > 0.03).slice(-80);
   }
 
   function drawFlakes(c, over) {
@@ -911,11 +972,15 @@
   function spray(mass, x, y, vx, vy, spread, kick) {
     if (mass <= 0) return;
     const n = clamp(Math.round(mass / 18), 1, 40);
-    for (let i = 0; i < n && crumbs.length < CFG.maxCrumbs; i++) {
+    for (let i = 0; i < n && crumbs.length - blownNow < CFG.maxCrumbs; i++) {
       crumbs.push({ x: x + rand(-spread, spread), y: y + rand(-spread, spread), vx: vx + rand(-kick, kick), vy: vy - Math.random() * kick, m: mass / n, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0 });
     }
   }
 
+  // Snow in a blown grain: never more than the area it is drawn with, or hills rise out of nowhere where grains settle
+  const weigh = (r) => 2 * r * r;
+  let blownNow = 0;
+  const blownCount = () => (blownNow = crumbs.reduce((k, p) => k + (p.ride !== undefined ? 1 : 0), 0));
   // Wind strips the crests, tallest and least sheltered first, and carries the snow off in lumps
   let airflow = 0, sinking = { slow: 15, faster: 20, lift: 0 };
   function scour(layer, ox, baseY, floor, dt) {
@@ -929,8 +994,8 @@
       const cap = 9.5 * Math.sqrt(i + 0.5);
       h[i] = Math.min(h[i], cap); h[w - 1 - i] = Math.min(h[w - 1 - i], cap);
     }
-    layer.torn = (layer.torn || 0) + 1.4 * force * w * ease(4, 40, layer.peak()) * dt;
-    if (layer.torn < 45) return;
+    layer.torn = Math.min(300, layer.torn || 0) + 0.8 * force * w * ease(4, 40, layer.peak()) * dt;
+    if (layer.torn < 30) return;
     const odds = new Float64Array(w), peak = layer.peak();
     let line = 0, total = 0;
     for (let n = 0; n < w; n++) {
@@ -940,17 +1005,18 @@
       odds[n] = total;
     }
     if (total <= 0) { layer.torn = 0; return; }
-    for (; layer.torn >= 45; layer.torn -= 45) {
+    for (let free = CFG.maxGrains - blownCount(); layer.torn >= 30 && free > 0; free--) {
+      const r = 1.2 + 3.5 * Math.random() ** 1.9, m = weigh(r);
+      layer.torn -= m;
       const pick = Math.random() * total, n = odds.findIndex((v) => v >= pick), i = way > 0 ? n : w - 1 - n;
-      const top = baseY - h[i], got = -layer.shift(i, -45, 30, floor);
-      if (got < 4 || crumbs.length >= CFG.maxCrumbs) continue;
-      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -bump() * rand(8, 40), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
+      const top = baseY - h[i], got = -layer.shift(i, -m, 30, floor);
+      if (got < 0.5) continue;
+      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -bump() * rand(8, 40), m: got, r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
     }
   }
 
   // Wind wears the bottom snow down where it is exposed; the snow flies off as grains and lands behind the hills
   const STEP = 4;
-  const MAX_GRAINS = 420;
   let lee = null;
   // Landed snow waits here per cell and reaches the surface blurred and slowly, or every landing shows as jitter
   function waiting() { const n = Math.ceil(ground.w / STEP); return ground.wait?.length === n ? ground.wait : (ground.wait = new Float64Array(n)); }
@@ -982,7 +1048,7 @@
     if (!(ground.owed > 1)) return;
     const wait = waiting(), { room } = goals(), n = wait.length;
     const part = wait.map((_, c) => { const a = c * STEP, v = ground.h[Math.min(ground.w - 1, a)]; return v > room[a] - 6 ? 0 : lee?.cap.length === n ? 0.15 + ease(0, 50, lee.cap[c] - v) : 1; });
-    const sum = part.reduce((a, b) => a + b, 0), mass = ground.owed * (1 - Math.exp(-dt / 8));
+    const sum = part.reduce((a, b) => a + b, 0), mass = ground.owed * (1 - Math.exp(-dt / 45));
     if (!sum) return;
     for (let c = 0; c < n; c++) wait[c] += mass / STEP * part[c] / sum;
     ground.owed -= mass;
@@ -1022,9 +1088,9 @@
       raw[c] = Math.min(3.5, CFG.wear * force * near[c] ** 2 * tall ** 3 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out)));
     }
     for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * Math.min(1, near[c]) * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
-    // Every bit taken off flies: heavier grains, then less wear, when the air is full
-    const grains = crumbs.reduce((k, p) => k + (p.ride !== undefined ? 1 : 0), 0), free = Math.min(MAX_GRAINS - grains, CFG.maxCrumbs - crumbs.length);
-    const size = clamp(total / CFG.lumps, 12, 260), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
+    // Every bit taken off flies: no more wear than the grains can carry
+    const free = CFG.maxGrains - blownCount();
+    const k = dt * Math.min(1, CFG.grains * 6 / total) * clamp(free / 60, 0, 1), took = new Float64Array(n);
     let sum = 0;
     // Sharp edges wear against the local mean; comparing with single columns copies every kink into a row of teeth
     const upTo = new Float64Array(w + 1);
@@ -1038,10 +1104,10 @@
     }
     ground.loft = (ground.loft || 0) + sum;
     if (sum > 0) ground.shaped = true;
-    for (; ground.loft >= size && sum > 0; ground.loft -= size) {
+    while (ground.loft > 0 && sum > 0) {
       let pick = Math.random() * sum, c = 0;
       while (c < n - 1 && (pick -= took[c]) > 0) c++;
-      loft(clamp((c + Math.random()) * STEP, 0, w - 1), size);
+      ground.loft -= loft(clamp((c + Math.random()) * STEP, 0, w - 1));
     }
   }
   // Blown snow moves like the flakes in the background: same wind, same falling speed, bigger is faster down
@@ -1056,12 +1122,14 @@
   const bump = () => clamp((Math.abs(airflow) - 30) / 65, 0, 1.6);
   // Weight against wind: pull of a slope, rubbing on level snow, how much less wind a big grain catches than a small one
   const HEFT = 280, RUB = 0.15, LAG = 4.4;
-  function loft(i, m) {
+  function loft(i) {
     // Only grains light enough to be blown up the slope come off; the wind sets them moving along the snow
     feelSnow(i);
     const slope = tilt(i), wind = Math.abs(windX), up = Math.max(0, slope * Math.sign(windX));
     const most = clamp((4 * wind / (HEFT * (up + RUB)) - 1) / LAG, 0.05, 1);
-    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - 1, vx: 0, vy: 0, vt: windX * 0.5, on: true, m, r: 0.9 + 2.6 * (most * Math.random()) ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true });
+    const r = 0.9 + 2.6 * (most * Math.random()) ** 2, m = weigh(r);
+    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - 1, vx: 0, vy: 0, vt: windX * 0.5, on: true, m, r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true });
+    return m;
   }
   // Slope of the snow, rising to the right = plus
   const tilt = (i) => (ground.at(clamp(i + 8, 0, ground.w - 1)) - ground.at(clamp(i - 8, 0, ground.w - 1))) / 16;
@@ -1237,6 +1305,7 @@
       return p.x > area.x - 40 && p.x < area.x + area.w + 40 && p.t < (p.ride === undefined ? 8 : 60);
     });
     crumbs.push(...fresh);
+    blownCount();
   }
 
   // ---- sweeping with the pointer
@@ -1272,9 +1341,9 @@
       crumbs.push(p);
     };
     // Mostly chunks, larger where the snow was packed; the rest is bits
-    for (const bits = left * (0.45 - 0.25 * packed); left - bits > 130 && crumbs.length < CFG.maxCrumbs;) send(Math.min(left - bits, Math.PI * rand(6.5, 13 + 9 * packed) ** 2), 0.85);
+    for (const bits = left * (0.45 - 0.25 * packed); left - bits > 130 && crumbs.length - blownNow < CFG.maxCrumbs;) send(Math.min(left - bits, Math.PI * rand(6.5, 13 + 9 * packed) ** 2), 0.85);
     const bulk = Math.max(1, left / 28 / 45);
-    while (left > 8 && crumbs.length < CFG.maxCrumbs) send(Math.min(left, (8 + 60 * Math.random() ** 2) * bulk), 1);
+    while (left > 8 && crumbs.length - blownNow < CFG.maxCrumbs) send(Math.min(left, (8 + 60 * Math.random() ** 2) * bulk), 1);
     // Too little for a lump waits for the next move; too much for the air stays where it was
     if (left > 8) for (const [i, v] of out) ground.h[i] += v * left / all; else ground.spare = left;
   }
@@ -1646,10 +1715,14 @@
       c.closePath(); c.fill(); c.fillStyle = body;
       return;
     }
+    if (p.ride !== undefined) { const d = p.r * 32 / 12; c.drawImage(lumps, (p.seed * 8 / 7 & 7) * 32, 0, 32, 32, p.x - d / 2, p.y - d / 2, d, d); return; }
+    lumpPath(c, p.x, p.y, p.r, p.seed);
+  }
+  function lumpPath(c, x, y, size, seed) {
     c.beginPath();
     for (let a = 0; a < 6; a++) {
-      const q = a * Math.PI / 3 + p.seed, r = p.r * (1 + 0.24 * Math.sin(a * 2.4 + p.seed * 5));
-      c.lineTo(p.x + Math.cos(q) * r, p.y + Math.sin(q) * r);
+      const q = a * Math.PI / 3 + seed, r = size * (1 + 0.24 * Math.sin(a * 2.4 + seed * 5));
+      c.lineTo(x + Math.cos(q) * r, y + Math.sin(q) * r);
     }
     c.closePath(); c.fill();
   }
@@ -1715,7 +1788,7 @@
     if (resting(now)) { asleep = true; return; }
     requestAnimationFrame(frame);
     const gap = now - last;
-    const busy = held || crumbs.some((p) => p.ride === undefined) || gusts.length || now - lastBusy < 1500;
+    const busy = held || crumbs.some((p) => p.ride === undefined) || stir?.power > 60 || now - lastBusy < 1500;
     if (gap < (busy ? 12 : 30)) return;
     last = now;
     if (!measure()) { check(); return; }
@@ -1764,22 +1837,17 @@
   addEventListener('pointermove', (e) => {
     if (Math.hypot(e.clientX - still.x, e.clientY - still.y) > 4) { still.x = e.clientX; still.y = e.clientY; touched(); }
     if (!running || panel?.contains(e.target)) return;
-    const now = e.timeStamp, fresh = mouse.lx === null || now - mouse.at > 250;
+    const now = e.timeStamp, fresh = now - mouse.at > 250;
     if (!fresh) {
       const dt = Math.max(8, now - mouse.at) / 1000, dx = e.clientX - mouse.x, dy = e.clientY - mouse.y, dist = Math.hypot(dx, dy);
       mouse.speed += (Math.min(1500, dist / dt) - mouse.speed) * Math.min(1, 20 * dt);
       mouse.vx = dx / dt; mouse.vy = dy / dt;
       follow(dx, dy, dt);
-      const gx = e.clientX - mouse.lx, gy = e.clientY - mouse.ly, g = Math.hypot(gx, gy);
-      if (g > 14) {
-        const k = Math.min(1.25, 0.45 + 0.6 * dist / (dt * 1000)) * Math.min(1, 90 / g);
-        gusts.push({ x: e.clientX, y: e.clientY, vx: gx * k * 4, vy: gy * k * 4, power: 1 });
-        mouse.lx = e.clientX; mouse.ly = e.clientY;
-      }
+      wave(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed);
       const fromX = mouse.x, fromY = mouse.y;
       mouse.x = e.clientX; mouse.y = e.clientY;
       sweep(fromX, fromY, e.clientX, e.clientY);
-    } else { mouse.lx = e.clientX; mouse.ly = e.clientY; Object.assign(stroke, { vx: 0, vy: 0, kind: '', length: 0, fast: false }); }
+    } else Object.assign(stroke, { vx: 0, vy: 0, kind: '', length: 0, fast: false });
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = now;
     lastBusy = performance.now();
     if (held && !e.buttons) drop();
@@ -1812,5 +1880,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();

@@ -155,3 +155,22 @@ window.slowTest = () => {
   const mid = (l) => { l = l.filter((v) => v < 60).sort((a, b) => a - b); return [l.length, l[l.length >> 1]?.toFixed()]; };
   return { leftSmallMiddleBig: left, stuckWindBelow60: ends.map(mid), stuck: stuck.size };
 };
+// mergeTest(wind): snow carried by the blown grains against the area they are drawn with (must stay below 1), the biggest rise of the surface
+// in 5 s while it blows, and what the grains add once the wind stops dead: px2 added against px2 drawn, and the biggest rise
+window.mergeTest = (wind = 95, seconds = 60) => {
+  const S = claudeSnowDay, h = () => S.state.ground.h, set = (v) => { S.prefs.windMin = S.prefs.windMax = S.state.weather.wind = S.state.weather.toWind = v; };
+  const drawn = (p) => Math.PI * p.r * p.r * 0.83, sum = (l, f) => l.reduce((a, p) => a + f(p), 0), rise = (a) => +Math.max(...h().map((v, i) => v - a[i])).toFixed(1);
+  set(wind); step(20);
+  const rises = [], counts = [], loads = [];
+  for (let t = 0; t < seconds; t += 5) { const a = h().slice(); step(5); rises.push(rise(a)); const l = S.state.crumbs.filter((p) => p.ride !== undefined); counts.push(l.length); loads.push(sum(l, (p) => p.m) / (sum(l, drawn) || 1)); }
+  const l = S.state.crumbs.filter((p) => p.low), a = h().slice(), all = sum([...a], (v) => v) + sum([...(S.state.ground.wait || [])], (v) => v) * 4, area = sum(l, drawn);
+  // Per 60 px of page: how much the snow rose, against the grains last seen there
+  const rested = [...h()].map(() => 0), last = new Map(), x0 = S.state.area.x;
+  for (const p of S.state.crumbs) if (p.ride !== undefined) last.set(p, p.x - x0);
+  const waited = new Float64Array(a.length), wait = S.state.ground.wait || []; for (let i = 0; i < a.length; i++) waited[i] = wait[i / 4 | 0] || 0;
+  set(0); for (let k = 0; k < 240; k++) { step(0.05); for (const p of S.state.crumbs) if (last.has(p)) last.set(p, p.x - x0); }
+  for (const [p, x] of last) if (rested[x | 0] !== undefined) rested[x | 0] += drawn(p);
+  const spots = []; for (let i = 0; i + 60 <= a.length; i += 30) { let up = 0, seen = 0, before = 0; for (let k = i; k < i + 60; k++) { up += h()[k] - a[k]; seen += rested[k]; before += waited[k]; } spots.push([i, Math.round(up), Math.round(seen), Math.round(before)]); }
+  spots.sort((p, q) => q[1] - p[1]);
+  return { grains: counts.join(), carriedPerDrawn: +Math.max(...loads).toFixed(2), risesIn5s: rises.join(), afterStop: { drawn: Math.round(area), added: Math.round(sum([...h()], (v) => v) - all), owed: Math.round(S.state.ground.owed || 0), biggestRise: rise(a), topSpots_x_rose_drawn_waiting: spots.slice(0, 5) } };
+};

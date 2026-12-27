@@ -20,9 +20,9 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 10. Bottom snow that acts like real snow (v0.21.0 to v0.25.0, all on 2026-12-25). Rules and reasons: `CLAUDE.md`, "Bottom snow acts like real snow".
 
-11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. v0.31.0: skidding is wind push against weight, so sizes sort themselves; gusts along the surface. v0.32.0: real airflow model instead of painted gusts, no bump at pick-up, grains hop and fly off crests; v0.33.0: slow grains always stick, big ones first; top flakes drawn in front of claude.ai's bar. Tune: `CFG.swirl` (gusts), `CFG.hop` (bounce), `CFG.wear`, `CFG.lumps`, `CFG.airDrag`/`airShelter`, `HEFT`, `RUB`, `LAG`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
+11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. v0.31.0: skidding is wind push against weight, so sizes sort themselves; gusts along the surface. v0.32.0: real airflow model instead of painted gusts, no bump at pick-up, grains hop and fly off crests; v0.33.0: slow grains always stick, big ones first; top flakes drawn in front of claude.ai's bar. v0.34.0: grains carry only the snow they show (user: hills grew larger than the grains that made them), and the mouse stirs swirls in the air. Tune: `CFG.stir` (mouse swirls), `CFG.grains` (how many fly), `CFG.swirl` (gusts), `CFG.hop` (bounce), `CFG.wear`, `CFG.airDrag`/`airShelter`, `HEFT`, `RUB`, `LAG`, hill spacing (115 px in `cap`).
 
-## Handoff, 2026-12-27 (v0.33.0, pushed)
+## Handoff, 2026-12-27 (v0.34.0, pushed)
 
 **The user's words, by round (all about wind on the bottom snow):**
 - Snow leaves the leading edges and tops, highest fastest, flies, settles behind each hill, farther in harder wind; lying snow is anchored, never slides (v0.26.0).
@@ -33,12 +33,13 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 - Skid length follows the wind; heavy grains stop where they must go up and build a new bank, middle ones climb shallow slopes, light ones blow over; snow sticks only once it has stopped for a moment; the wind at the snow should gust so sizes drop in different places (v0.31.0).
 - No bump at pick-up; strong gusts dislodge snow, in isolated spots, sometimes against the wind; the wind itself throws it up (easy to overdo, so a real model); least wind in valleys, most on peaks; snow bounces up the leading edge, is tossed over the peak on the same line, rolls a bit and stops (v0.32.0).
 - Big grains stick sooner as the wind slows, the smallest blow around longest; none may stand trembling; the bar at the top still hid the snow in LibreWolf (v0.33.0).
+- "Overall, it is a lot better." A hill can never be larger than the pieces that made it, always less; moving the mouse in the air should make swirls and gusts like those at the bottom (v0.34.0).
 
 **Done:** all of it. Rules and reasons: `docs/WIND.md`. Tests: `test/wind.js` (`windTest`, `pathTest`, `lullTest`, `riseTest`, `sortTest`, `rough`).
 
 **Last question to the user:** no decision open. Asked them to check in LibreWolf: strip setting 0 there too (saved per browser), snow visible at the very top; if not, which version the settings window shows (should be v0.33.0). Not answered yet.
 
-**Nothing in progress. Waiting to hear** how v0.33.0 looks: trembling grains gone, big ones stopping first, bouncing and gusts not overdone.
+**Nothing in progress. Waiting to hear** how v0.34.0 looks: hill growth, whether 3-4x more blown grains is too dense, whether the hills now change too slowly, strength of the mouse swirls.
 
 **If the top is still empty in LibreWolf:** first make sure v0.33.0 is running there. The cause was never found: making the bar see-through (v0.32.0) worked in Chrome only. `cap` was proven in Chrome by colouring the wide `header` red.
 

@@ -22,7 +22,7 @@
   const shot = (label) => {
     const c = film.getContext('2d'), r = shots++ % 8, x = (r % 2) * 680, y = (r / 2 | 0) * 212;
     c.fillStyle = '#222'; c.fillRect(x, y, 680, 212);
-    for (const v of document.querySelectorAll('canvas')) if (v !== film && v.style.pointerEvents === 'none') {
+    for (const v of document.querySelectorAll('canvas')) if (v !== film && v.height > 100 && v.style.pointerEvents === 'none') {
       const k = v.width / innerWidth;
       c.drawImage(v, 0, 437 * k, 1359 * k, 420 * k, x, y, 679, 212);
     }
