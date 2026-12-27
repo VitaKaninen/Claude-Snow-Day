@@ -22,6 +22,25 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. Tune: wear speed (3 in `pile`), bump in `loft`, drag in `skitter`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
 
+## Handoff, 2026-12-27 (v0.30.0, commit 7ff554c, pushed)
+
+**The user's words, by round (all about wind on the bottom snow):**
+- Snow leaves the leading edges and tops, highest fastest, flies, settles behind each hill, farther in harder wind; lying snow is anchored, never slides (v0.26.0).
+- Flatter paths; hug only the leading edge (v0.27.0).
+- Large flakes settle first; not across the whole page; no wrapping at the edges (v0.28.0).
+- No floating when the wind stops; same wind and falling speed as the background flakes; background snow is wet and sticks, blown snow is dry (v0.29.0).
+- "Getting really close": rise proportional to the wind; a small bump, normal gravity, then it skitters and settles (v0.30.0). This replaced the slide up the leading edge.
+
+**Done:** all of it. Rules and reasons: `docs/WIND.md`. Tests: `test/wind.js` (`windTest`, `pathTest`, `lullTest`, `riseTest`, `rough`).
+
+**Last question to the user:** none open. Offered: longer skids without more height if the snow migrates too slowly.
+
+**Nothing in progress. Waiting to hear** how v0.30.0 looks.
+
+**Not tested:** claude.ai itself; light mode; the pointer tests in `test/sweep.js` since an early v0.26.0 build (pointer code untouched since).
+
+**Known in v0.30.0:** typical trips are short (64 px at 100 px/s, less in a full blizzard, where flakes fall about twice as fast); at 200 % depth gusty storms tend to leave two big banks with few drifts between them.
+
 ## Handoff, 2026-12-25 (v0.25.0, commit f5e1b36, pushed)
 
 **The user's words, by round:**
