@@ -24,6 +24,22 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
+## Handoff, 2026-12-27 (v0.38.0, commit 917cf4f, pushed)
+
+**The user's words:**
+- Run a long blizzard test, hours if needed; find ways to more variety, since all smooths out flat; maybe trees that build up snow and drop it all, or pile it on one side; any other ideas?
+- Will go back to 100 % bottom depth if hills come another way.
+- Sketch: a large trunk with one or several branches hanging on one side; snow falls in different places, off the end more often but less, near the trunk less often but more.
+- Maybe a smaller one on the other side; no leaves, solid brown trunk and branches; leans over when full, springs back when the snow falls. The snow is foreground, the pines are far background.
+
+**Done:** all of it (item 12 above). Six simulated 4 h blizzards at 100 % depth: hills last, mean depth steady ~93-103 px; old version flat within 20-30 min.
+
+**Last question to the user:** none open. **Nothing in progress.**
+
+**Not tested:** LibreWolf; falls and blizzard on claude.ai itself (seen there only in calm weather); mouse knocking snow off the big limbs (`brushOaks`; only the pines' `brush` was tried); the big trees in narrow windows; `sweepTest()` since the big trees (fine on v0.37.0).
+
+**Tune:** `holds`, `grip`, rate in `loadOak`; lean 52 and flex 44 in `stepOaks`; `PATTERN`, `spare` in `pile`; `boxGoal`.
+
 ## Handoff, 2026-12-27 (v0.36.0, pushed)
 
 **The user's words, by round (all about wind on the bottom snow):**
