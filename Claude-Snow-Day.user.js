@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.26.0
+// @version     0.27.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -28,7 +28,7 @@
     gatherSpeed: 600,
     maxMass: 5300,
     maxBalls: 12,
-    maxCrumbs: 500,
+    maxCrumbs: 600,
   };
   const KEY = 'claude-snow-day.off';
   const PREFS_KEY = 'claude-snow-day.settings';
@@ -829,7 +829,7 @@
 
   // Wind wears the bottom snow down where it is exposed; the snow flies off as grains and lands behind the hills
   const STEP = 4;
-  const MAX_GRAINS = 320;
+  const MAX_GRAINS = 420;
   let lee = null;
   // Landed snow waits here per cell and reaches the surface blurred and slowly, or every landing shows as jitter
   function waiting() { const n = Math.ceil(ground.w / STEP); return ground.wait?.length === n ? ground.wait : (ground.wait = new Float64Array(n)); }
@@ -910,19 +910,22 @@
     if (ground.owed > size && free > 60) { ground.owed -= size; loft(way > 0 ? 0 : w - 1, size); }
   }
   // How far a grain flies before it starts to fall: farther in harder wind
-  const flight = () => Math.abs(airflow) * rand(0.6, 2.2);
+  const flight = () => Math.abs(airflow) * rand(0.7, 2.6);
   function loft(i, m) {
-    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - rand(1, 4), vx: airflow * rand(0.3, 0.8), vy: -rand(6, 25), m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true, reach: flight(), high: rand(7, 30) });
+    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - rand(1, 4), vx: airflow * rand(0.8, 1.2), vy: 0, m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true, reach: flight(), high: rand(7, 30), glide: 0.06 + 0.45 * Math.random() ** 2 });
   }
-  // A grain skims up over the snow ahead, flies level past the crest, then falls
+  // A grain hugs the side facing the wind up to the crest; past it the wind carries it level, then it sinks slowly
   function fly(p, dt) {
     const wind = Math.abs(airflow), was = p.x;
-    p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt);
-    p.reach -= Math.abs(p.vx) * dt;
-    const up = p.reach > 0 && wind > 25, over = groundTop(p.x + Math.sign(p.vx) * 40) - p.high - p.y;
-    if (up && over < 0) p.vy += (over * 6 - p.vy) * Math.min(1, 8 * dt);
-    else if (up) p.vy += (6 - p.vy) * Math.min(1, 3 * dt);
-    else p.vy += 90 * dt;
+    // In a lull it keeps its speed for a while, or it would drop straight down
+    const faster = airflow * p.vx < 0 || wind * p.ride > Math.abs(p.vx);
+    p.vx += (airflow * p.ride - p.vx) * Math.min(1, (faster ? 2.5 : 0.5) * dt);
+    const way = Math.sign(p.vx), pace = Math.abs(p.vx), ahead = groundTop(p.x + way * 40), fall = clamp((ahead - groundTop(p.x - way * 10)) / 50, -1.3, 0), over = ahead - p.high - p.y;
+    // The flight counts from the crest on
+    if (fall > -0.08) p.reach -= pace * dt;
+    const up = p.reach > 0 && wind > 25;
+    const aim = up ? (over < 0 ? pace * Math.max(over / 40, fall - 0.18) : pace * 0.03) : Math.max(10, pace * p.glide);
+    p.vy += (aim - p.vy) * Math.min(1, (up ? 10 : 5) * dt);
     p.x += p.vx * dt; p.y += p.vy * dt;
     // What leaves along the bottom comes back in on the windward side
     if (!ground.has(p.x - area.x)) {
@@ -942,7 +945,7 @@
     const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1);
     if (lee && p.t < 9) {
       const full = ground.at(p.x - area.x) > lee.cap[c];
-      if (full || Math.random() < 0.72 * lee.open[c]) { p.low = true; p.reach = flight(); p.high = rand(7, 30); p.y = groundTop(p.x) - 1; p.vy = -rand(6, 25); return true; }
+      if (full || Math.random() < 0.72 * lee.open[c]) { p.low = true; p.reach = flight(); p.high = rand(7, 30); p.y = groundTop(p.x) - 1; p.glide = 0.06 + 0.45 * Math.random() ** 2; p.vy = -Math.abs(p.vx) * rand(0, 0.1); return true; }
     }
     return rest(p);
   }

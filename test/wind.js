@@ -41,3 +41,26 @@
     return { glide: +(sum(glides) / parts / 20).toFixed(2), glides: glides.join(), mean: +(sum(h) / h.length).toFixed(), peak: +Math.max(...h).toFixed(), lowest: +Math.min(...h).toFixed(), grains, jitter: +jitter.toFixed(3), before, after: total(), bad: h.some(Number.isNaN) };
   };
 }
+// pathTest(): after windTest, draws the paths of grains and measures their angle to the snow below as they come down
+window.pathTest = () => {
+  const S = claudeSnowDay, { area } = S.state, top = (x) => area.y + area.h - S.state.ground.at(x - area.x), paths = new Map(), done = [];
+  for (let k = 0; k < 300; k++) {
+    step(0.03);
+    const live = new Set(S.state.crumbs);
+    for (const p of live) if (p.low) { const q = paths.get(p) || []; const l = q[q.length - 1]; if (l && (Math.abs(p.x - l[0]) > 200 || p.reach > l[2] + 1)) { done.push(q); paths.set(p, [[p.x, p.y, p.reach]]); } else { q.push([p.x, p.y, p.reach]); paths.set(p, q); } }
+    for (const [p, q] of paths) if (!live.has(p)) { done.push(q); paths.delete(p); }
+  }
+  const film = document.createElement('canvas'); film.width = innerWidth; film.height = innerHeight;
+  film.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;background:#1a1a1a'; document.body.append(film);
+  const c = film.getContext('2d'); c.fillStyle = '#ccc';
+  S.state.ground.h.forEach((v, i) => c.fillRect(area.x + i, area.y + area.h - v, 1, v));
+  const long = done.filter((q) => q.length > 8), steep = [], jump = [];
+  for (const q of long) {
+    const n = q.length, [a, b] = [q[n - 6], q[n - 1]], run = Math.abs(b[0] - a[0]) || 0.1;
+    if (b[1] > a[1]) steep.push(Math.atan((b[1] - a[1]) / run) * 57.3);
+    const [e, f] = [q[0], q[5]]; if (f[1] < e[1]) jump.push(Math.atan((e[1] - f[1]) / (Math.abs(f[0] - e[0]) || 0.1)) * 57.3);
+  }
+  for (const q of long.filter((_, i) => i % Math.ceil(long.length / 50) === 0)) { c.beginPath(); q.forEach(([x, y]) => c.lineTo(x, y)); c.strokeStyle = '#fa0'; c.stroke(); }
+  const at = (l, t) => +l.sort((x, y) => x - y)[Math.floor(l.length * t)]?.toFixed();
+  return { paths: long.length, downAngle: [at(steep, 0.5), at(steep, 0.9)], upAngle: [at(jump, 0.5), at(jump, 0.9)] };
+};
