@@ -66,3 +66,21 @@ window.pathTest = () => {
   const far = (a, b) => at([...whole].filter(([p, w]) => !S.state.crumbs.includes(p) && w.r >= a && w.r < b).map(([, w]) => Math.abs(w.to - w.from)), 0.5);
   return { travelSmallMiddleBig: [far(0, 1.3), far(1.3, 2.2), far(2.2, 9)], paths: long.length, downAngle: [at(steep, 0.5), at(steep, 0.9)], upAngle: [at(jump, 0.5), at(jump, 0.9)] };
 };
+// lullTest(): speeds of blown snow and background flakes side by side in a real blizzard, then after the wind stops dead
+window.lullTest = () => {
+  const S = claudeSnowDay; S.CFG.maxFlakes = 400; S.prefs.storm = true; S.prefs.stormAfter = 0; S.prefs.stormFull = 0.05;
+  const air = (v) => { S.state.air.walk = S.state.air.lean = v; S.state.air.gust = 0; };
+  const mid = (l) => +(l.sort((a, b) => a - b)[l.length >> 1] ?? NaN).toFixed();
+  const look = (secs) => {
+    const a = new Map(), dt = 0.2; for (const p of [...S.state.crumbs, ...S.state.flakes]) a.set(p, [p.x, p.y]);
+    step(dt);
+    const go = (l) => l.filter((p) => a.has(p) && Math.abs(p.y - a.get(p)[1]) < 60 && Math.abs(p.x - a.get(p)[0]) < 80).map((p) => [(p.x - a.get(p)[0]) / 0.2004, (p.y - a.get(p)[1]) / 0.2004]);
+    const area = S.state.area, high = S.state.crumbs.filter((p) => p.low && area.y + area.h - S.state.ground.at(p.x - area.x) - p.y > 6), b = go(high), f = go(S.state.flakes);
+    return { at: secs, blown: S.state.crumbs.filter((p) => p.low).length, blownSide: mid(b.map((v) => v[0])), blownDown: mid(b.map((v) => v[1])), flakeSide: mid(f.map((v) => v[0])), flakeDown: mid(f.map((v) => v[1])) };
+  };
+  for (let k = 0; k < 60; k++) { air(1); step(0.5); }
+  const out = [look(-1)];
+  let t = 0;
+  for (const to of [0.5, 1, 2, 3, 5]) { for (; t < to; t += 0.25) { S.prefs.storm = false; air(0); step(0.25); } out.push(look(to)); }
+  return out;
+};
