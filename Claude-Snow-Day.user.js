@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.30.0
+// @version     0.31.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -866,8 +866,11 @@
     for (let c = 0; c < n; c++) wait[c] += mass / STEP * part[c] / sum;
     ground.owed -= mass;
   }
+  // Wind right at the snow: gusts and lulls, ~200 px wide, that sweep downwind faster than any grain; 1 on average
+  let swept = 0;
+  const puff = (i) => 0.3 + 1.4 * ease(0.2, 0.8, 0.65 * noise((i - swept) / 200, 71) + 0.35 * noise(clock / 1.3, 72));
   function pile(dt) {
-    surface(dt);
+    surface(dt); swept += airflow * 1.6 * dt;
     const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
     snowfall(dt);
     lee = null;
@@ -897,7 +900,7 @@
     for (let c = 0; c < n; c++) {
       const tall = clamp((cell[c] - low[c]) / Math.max(20, cap[c] - low[c]), 0, 1.5), face = way * (at(c + 3) - at(c - 3)) / (6 * STEP);
       const out = cell[c] - (at(c - 10) + at(c + 10)) / 2;
-      raw[c] = 3 * force * open[c] * tall ** 2 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out));
+      raw[c] = Math.min(3.5, 2.6 * force * puff(c * STEP) ** 2 * open[c] * tall ** 2 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out)));
     }
     for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * open[c] * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
     // Every bit taken off flies: heavier grains, then less wear, when the air is full
@@ -911,7 +914,7 @@
       const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, d = Math.min(n - 1, c + 1);
       const l = Math.max(0, i - 6), r = Math.min(w, i + 7), out = h[i] - (upTo[r] - upTo[l]) / (r - l), edge = Math.max(0, out - 0.15 - Math.abs(i - (l + r - 1) / 2));
       // No wear inside a pit, or it digs itself into a slit
-      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.8 * force * mix(open[c], open[d], u - c), h[i] * 4) * k * (1 - ease(0.2, 2, -out));
+      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.8 * force * mix(open[c], open[d], u - c), h[i] * 4, 4) * k * (1 - ease(0.2, 2, -out));
       if (by > 0) { const got = ground.lift(i, by); took[Math.min(n - 1, i / STEP | 0)] += got; sum += got; }
     }
     ground.loft = (ground.loft || 0) + sum;
@@ -930,12 +933,15 @@
     p.vy += (sinking.slow + sinking.faster * big + sinking.lift - p.vy) * follow;
   }
   // The bump that picks a grain up: nothing in wind that barely moves snow, more the harder it blows
-  const bump = () => clamp((Math.abs(airflow) - 30) / 65, 0, 1.6);
+  const bump = (wind = airflow) => clamp((Math.abs(wind) - 30) / 65, 0, 1.6);
+  // Weight against wind: pull of a slope, rubbing on level snow, how much less wind a big grain catches than a small one
+  const HEFT = 280, RUB = 0.15, LAG = 4.4;
   function loft(i, m) {
-    const p = { x: area.x + i, y: floorY() - ground.at(i) - 1, vx: airflow * rand(0.2, 0.5), vy: 0, m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true };
-    // On a side facing the wind the bump points up along the slope
-    const way = Math.sign(airflow), up = clamp((ground.at(clamp(i + way * 12, 0, ground.w - 1)) - ground.at(clamp(i - way * 12, 0, ground.w - 1))) / 24, 0, 1);
-    p.vy = -bump() * (rand(45, 200) * (1 - 0.5 * bulk(p)) + 70 * up);
+    // On a side facing the wind the bump points up along the slope, and only grains light enough to be blown up it come off
+    const way = Math.sign(airflow), wind = airflow * puff(i), up = clamp((ground.at(clamp(i + way * 12, 0, ground.w - 1)) - ground.at(clamp(i - way * 12, 0, ground.w - 1))) / 24, 0, 1);
+    const most = clamp((4 * Math.abs(wind) / (HEFT * (up + RUB)) - 1) / LAG, 0.05, 1);
+    const p = { x: area.x + i, y: floorY() - ground.at(i) - 1, vx: airflow * rand(0.2, 0.5), vy: 0, m, r: 0.9 + 2.6 * (most * Math.random()) ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true };
+    p.vy = -bump(wind) * (1 - 0.75 * bulk(p)) * (rand(45, 200) + 70 * up);
     crumbs.push(p);
   }
   // A grain falls like any flake; nothing holds it up
@@ -963,13 +969,22 @@
     p.skid = p.vy > -9;
     return true;
   }
-  // It loses speed, faster uphill and in shelter, and settles where it stops; over an edge it falls again
+  // Along the surface the wind pushes a grain, its weight holds it back: big ones stop at the foot of a slope, small ones
+  // go over the top. It sticks once it has lain still for a moment
   function skitter(p, dt) {
     const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1), was = p.x, top = groundTop(was);
     const open = !lee ? 0 : ground.at(was - area.x) > lee.cap[c] ? 1 : lee.open[c] || 0;
-    const way = Math.sign(p.vx), up = Math.max(0, (groundTop(was - way * 8) - groundTop(was + way * 8)) / 16);
-    p.vx *= Math.exp(-mix(6, 0.9 + 1.5 * bulk(p) + 1.5 * up, open) * dt);
-    if (Math.abs(p.vx) < 9) return rest(p);
+    const catching = 4 / (1 + LAG * bulk(p)), wind = airflow * open * puff(was - area.x);
+    const slope = (groundTop(was - 8) - groundTop(was + 8)) / 16, push = catching * (wind - p.vx) - HEFT * slope;
+    if (p.still !== undefined) {
+      p.still += dt; p.y = top - 1;
+      if (wind * push <= 0 || Math.abs(push) < HEFT * p.grip) return p.still < 0.4 || rest(p);
+      p.still = undefined;
+    }
+    const v = p.vx + push * dt, rub = HEFT * RUB * dt;
+    p.vx = Math.abs(v) <= rub ? 0 : v - Math.sign(v) * rub;
+    // Now and then it catches on the surface; only a strong enough push frees it again
+    if (Math.abs(p.vx) < 6 || Math.random() < Math.abs(p.vx) * dt / 60) { p.vx = 0; p.still = 0; p.grip = RUB - 0.3 * Math.log(1 - Math.random()); return true; }
     p.x += p.vx * dt;
     if (!ground.has(p.x - area.x)) return leave(p);
     const drop = groundTop(p.x) - top;

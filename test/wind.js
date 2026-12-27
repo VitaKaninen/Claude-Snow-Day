@@ -97,3 +97,20 @@ window.riseTest = (winds = [35, 45, 60, 80, 100, 130]) => winds.map((wind) => {
 });
 // rough(): tallest tooth, px (largest difference from the mean of the columns 3 px either side)
 window.rough = () => { const h = claudeSnowDay.state.ground.h; let s = 0; for (let i = 3; i < h.length - 3; i++) s = Math.max(s, Math.abs(h[i] - (h[i - 3] + h[i + 3]) / 2)); return +s.toFixed(2); };
+// sortTest([wind...]): per grain size (small, middle, big): px travelled along the wind, net px climbed, and slope (rise per px, upwind to downwind) where it stopped
+window.sortTest = (winds = [45, 70, 95, 140, 200], settle = 20) => winds.map((wind) => {
+  const S = claudeSnowDay, { area } = S.state, seen = new Map(), g = (x) => S.state.ground.at(Math.max(0, Math.min(area.w - 1, x - area.x)));
+  S.prefs.windMin = S.prefs.windMax = S.state.weather.wind = S.state.weather.toWind = wind; step(settle);
+  const old = new Set(S.state.crumbs);
+  for (let k = 0; k < 900; k++) {
+    step(0.03);
+    for (const p of S.state.crumbs) if (p.low && !old.has(p)) { const w = seen.get(p) || { x: p.x, z: g(p.x) }; w.to = p.x; seen.set(p, w); }
+  }
+  const out = { wind, aloft: S.state.crumbs.length };
+  for (const [name, a, b] of [['small', 0.9, 1.19], ['middle', 1.19, 2.06], ['big', 2.06, 9]]) {
+    const all = [...seen].filter(([p]) => p.r >= a && p.r < b), l = all.filter(([p]) => !S.state.crumbs.includes(p)).map(([, w]) => w), at = (f, q) => { const v = l.map(f).sort((x, y) => x - y); return +(v[Math.floor(v.length * q)] ?? NaN).toFixed(2); };
+    const slope = (w) => (g(w.to + 12) - g(w.to - 12)) / 24;
+    out[name] = { n: l.length, travel: [at((w) => w.to - w.x, 0.5), at((w) => w.to - w.x, 0.9)].map(Math.round), climb: [at((w) => g(w.to) - w.z, 0.5), at((w) => g(w.to) - w.z, 0.9)].map(Math.round), onLeadingEdge: +(l.filter((w) => slope(w) > 0.1).length / l.length).toFixed(2), inLee: +(l.filter((w) => slope(w) < -0.1).length / l.length).toFixed(2) };
+  }
+  return out;
+});

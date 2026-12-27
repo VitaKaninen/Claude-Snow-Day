@@ -20,9 +20,9 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 10. Bottom snow that acts like real snow (v0.21.0 to v0.25.0, all on 2026-12-25). Rules and reasons: `CLAUDE.md`, "Bottom snow acts like real snow".
 
-11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. Tune: wear speed (3 in `pile`), bump in `loft`, drag in `skitter`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
+11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. v0.31.0: skidding is wind push against weight, so sizes sort themselves; gusts along the surface. Tune: `HEFT`, `RUB`, `LAG`, `grip`, `puff`, wear speed (2.6 in `pile`), bump in `loft`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
 
-## Handoff, 2026-12-27 (v0.30.0, commit 7ff554c, pushed)
+## Handoff, 2026-12-27 (v0.31.0, pushed)
 
 **The user's words, by round (all about wind on the bottom snow):**
 - Snow leaves the leading edges and tops, highest fastest, flies, settles behind each hill, farther in harder wind; lying snow is anchored, never slides (v0.26.0).
@@ -30,16 +30,15 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 - Large flakes settle first; not across the whole page; no wrapping at the edges (v0.28.0).
 - No floating when the wind stops; same wind and falling speed as the background flakes; background snow is wet and sticks, blown snow is dry (v0.29.0).
 - "Getting really close": rise proportional to the wind; a small bump, normal gravity, then it skitters and settles (v0.30.0). This replaced the slide up the leading edge.
+- Skid length follows the wind; heavy grains stop where they must go up and build a new bank, middle ones climb shallow slopes, light ones blow over; snow sticks only once it has stopped for a moment; the wind at the snow should gust so sizes drop in different places (v0.31.0).
 
-**Done:** all of it. Rules and reasons: `docs/WIND.md`. Tests: `test/wind.js` (`windTest`, `pathTest`, `lullTest`, `riseTest`, `rough`).
+**Done:** all of it. Rules and reasons: `docs/WIND.md`. Tests: `test/wind.js` (`windTest`, `pathTest`, `lullTest`, `riseTest`, `sortTest`, `rough`).
 
-**Last question to the user:** none open. Offered: longer skids without more height if the snow migrates too slowly.
+**Last question to the user:** none open.
 
-**Nothing in progress. Waiting to hear** how v0.30.0 looks.
+**Nothing in progress. Waiting to hear** how v0.31.0 looks.
 
 **Not tested:** claude.ai itself; light mode; the pointer tests in `test/sweep.js` since an early v0.26.0 build (pointer code untouched since).
-
-**Known in v0.30.0:** typical trips are short (64 px at 100 px/s, less in a full blizzard, where flakes fall about twice as fast); at 200 % depth gusty storms tend to leave two big banks with few drifts between them.
 
 ## Handoff, 2026-12-25 (v0.25.0, commit f5e1b36, pushed)
 
