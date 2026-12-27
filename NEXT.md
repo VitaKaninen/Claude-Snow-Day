@@ -20,6 +20,8 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 10. Bottom snow that acts like real snow (v0.21.0 to v0.25.0, all on 2026-12-25). Rules and reasons: `CLAUDE.md`, "Bottom snow acts like real snow".
 
+11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. Tune: wear speed (2.4 in `pile`), `flight`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
+
 ## Handoff, 2026-12-25 (v0.25.0, commit f5e1b36, pushed)
 
 **The user's words, by round:**
@@ -41,7 +43,7 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **Where to tune:** `CFG.packing`; `throwSpeed` setting (900 px/s is a guess); chunk size and share in `plowGround`; breaking in `shatter`; sliding distance `drag` in `land`; pile height in `shovel`; slope of broken snow in `crumble`.
 
-**Older, still open:** how the wind drifts look. The user's Chrome theme was switched to light for the comparison; told them they can switch back.
+**Older:** the user's Chrome theme was switched to light for the comparison; told them they can switch back.
 
 Done:
 - Drift, ground, shading, flakes, blizzard, snowball, crumbs and snowman were filmed beside the original and matched.

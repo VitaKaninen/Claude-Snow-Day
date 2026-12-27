@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.25.0
+// @version     0.26.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -110,7 +110,7 @@
       }
       // Snow that has been cut or moved gets new snow all over, not first in its holes
       if (level && this.shaped) {
-        const all = goal.reduce((a, b) => a + b, 0), add = (1 - Math.exp(-dt / seconds)) * Math.max(0, all - this.h.reduce((a, b) => a + b, 0)) / (all || 1);
+        const all = goal.reduce((a, b) => a + b, 0), add = (1 - Math.exp(-dt / seconds)) * Math.max(0, all - (this.aloft || 0) - this.h.reduce((a, b) => a + b, 0)) / (all || 1);
         for (let i = 0; i < this.w; i++) this.h[i] += goal[i] * add;
         return;
       }
@@ -827,10 +827,11 @@
     }
   }
 
-  // Wind piles the bottom snow into drifts: slabs hop downwind and stay in the shelter behind crests
+  // Wind wears the bottom snow down where it is exposed; the snow flies off as grains and lands behind the hills
   const STEP = 4;
-  let sheltered = null;
-  // Moved snow waits here per cell and reaches the surface blurred and slowly, or every hop shows as jitter
+  const MAX_GRAINS = 320;
+  let lee = null;
+  // Landed snow waits here per cell and reaches the surface blurred and slowly, or every landing shows as jitter
   function waiting() { const n = Math.ceil(ground.w / STEP); return ground.wait?.length === n ? ground.wait : (ground.wait = new Float64Array(n)); }
   function hold(x, mass) {
     const wait = waiting(), c = x / STEP | 0;
@@ -850,67 +851,117 @@
       h[i] = Math.max(0, h[i] + part * mix(soft[c], soft[Math.min(n - 1, c + 1)], u - c));
     }
   }
+  // Noise fixed in place whose values change over time; it must never travel, or the hills glide along
+  function placed(x, seed, seconds) {
+    const t = clock / seconds, n = Math.floor(t);
+    return mix(noise(x, seed + n % 997), noise(x, seed + (n + 1) % 997), ease(0, 1, t - n));
+  }
   function pile(dt) {
     surface(dt);
     const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
+    lee = null;
+    ground.aloft = waiting().reduce((a, b) => a + b, 0) * STEP + crumbs.reduce((a, p) => a + (p.low ? p.m : 0), 0);
     if (force <= 0 || ground.peak() < 6) return;
-    const { h, w } = ground, wait = waiting(), n = wait.length, goal = goals().ground, { room } = goals();
-    const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), line = new Float64Array(n);
+    const { h, w } = ground, n = waiting().length, goal = goals().ground, { room } = goals();
+    const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), open = new Float64Array(n), raw = new Float64Array(n), rate = new Float64Array(n);
     let mass = 0, want = 0, most = 0;
     for (let i = 0; i < w; i++) { mass += h[i]; want += goal[i]; most = Math.max(most, goal[i]); }
+    mass += ground.aloft;
     // Deep snow keeps a solid bed; the drifts form on top of it
-    const bed = Math.max(3, want / w - 95), mean = want / w - bed, limit = Math.min(most, bed + mean * 2.6), slab = clamp(mean / 100, 0.2, 1.6);
-    // Deeper snow stands steeper, so that several drifts fit on the page
-    const steep = clamp(mean / (w * 0.08), 0.5, 1.1), lee = steep * 0.55;
+    const bed = Math.max(3, want / w - 95), mean = want / w - bed, limit = Math.min(most, bed + mean * 2.6);
+    const steep = clamp(mean / (w * 0.08), 0.5, 1.1);
     for (let c = 0; c < n; c++) {
       const a = c * STEP, b = Math.min(w, a + STEP);
       for (let i = a; i < b; i++) cell[c] += h[i] / (b - a);
-      // Uneven and slowly shifting, or full drifts get flat tops and hollows flat floors
-      cap[c] = Math.min(bed + (limit - bed) * (0.45 + 0.55 * noise(a / 210 + clock / 150, 31)), room[a]);
-      low[c] = Math.max(3, bed * (0.55 + 0.7 * noise(a / 170 - clock / 200, 57)));
+      cap[c] = Math.min(bed + (limit - bed) * (0.04 + 0.96 * ease(0.15, 0.85, placed(a / 115, 31, 240))), room[a]);
+      low[c] = Math.max(3, bed * (0.55 + 0.7 * placed(a / 170, 57, 300)));
     }
-    const was = cell.slice();
-    for (let c = 0; c < n; c++) cell[c] += wait[c];
-    let top = 0;
-    for (let k = 0; k < n; k++) { const c = way > 0 ? k : n - 1 - k; top = Math.max(cell[c], top - lee * STEP); line[c] = top; }
-    const hidden = (c) => line[c] > cell[c] + 1;
-    ground.torn = Math.min(3 * n, (ground.torn || 0) + 12 * force * n * dt);
-    if (ground.rich) ground.owed = 0;
-    for (; ground.torn >= 1; ground.torn--) {
-      let c = Math.random() * n | 0;
-      // Snow cleared from under controls blows back in from the windward side
-      if (ground.owed > slab * STEP) { ground.owed -= slab * STEP; c = way > 0 ? -1 : n; }
-      else if (hidden(c) || cell[c] < low[c] + slab) continue;
-      else cell[c] -= slab;
-      // A slab that finds no room blows away
-      for (let hop = 0; hop < 100; hop++) {
-        c += way * 5;
-        if (c < 0 || c >= n) { if (mass > want * 1.02) break; c = (c + n) % n; }
-        if (cell[c] < cap[c] && (hidden(c) || Math.random() < (cell[c] > low[c] + 1 ? 0.6 : 0.4))) { cell[c] += slab; break; }
-      }
-    }
-    // Steep faces slide
-    const slide = Math.min(0.4, 8 * dt);
-    for (let p = 0; p < 4; p++) for (let c = 0; c < n - 1; c++) {
-      const d = cell[c] - cell[c + 1], m = Math.sign(d) * Math.max(0, Math.abs(d) - steep * STEP) * slide;
-      cell[c] -= m; cell[c + 1] += m;
-    }
-    for (let c = 0; c < n; c++) wait[c] = cell[c] - was[c];
-    const k = Math.min(0.4, 4 * dt);
-    for (let i = 1, before = h[0]; i < w - 1; i++) { const old = h[i]; h[i] += k * (before - 2 * old + h[i + 1]); before = old; }
-    ground.shaped = true;
-    sheltered = (i) => hidden(clamp(i / STEP | 0, 0, n - 1));
+    for (let k = 0, top = 0; k < n; k++) { const c = way > 0 ? k : n - 1 - k; top = Math.max(cell[c], top - steep * 0.55 * STEP); open[c] = 1 - ease(0.5, 7, top - cell[c]); }
     ground.rich = mass > want * 1.02;
-    // Lumps seen flying off the exposed crests
-    ground.lumps = Math.min(4, (ground.lumps || 0) + 0.012 * force * w * dt);
-    for (; ground.lumps >= 1; ground.lumps--) {
-      let i = -1;
-      for (let tries = 0; tries < 12 && i < 0; tries++) { const j = Math.random() * w | 0; if (!sheltered(j) && Math.random() < (h[j] / limit) ** 3) i = j; }
-      if (i < 0 || h[i] < bed + 4 || crumbs.length >= CFG.maxCrumbs) continue;
-      const y = floorY() - h[i];
-      hold(i, -45);
-      crumbs.push({ x: area.x + i, y: y - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -rand(8, 42), m: 45, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true });
+    lee = { open, cap, way, steep };
+    // Wear: the higher the faster, most on the side facing the wind and on what sticks out, none in shelter
+    const at = (c) => cell[clamp(c, 0, n - 1)];
+    let total = 0;
+    for (let c = 0; c < n; c++) {
+      const tall = clamp((cell[c] - low[c]) / Math.max(20, cap[c] - low[c]), 0, 1.5), face = way * (at(c + 3) - at(c - 3)) / (6 * STEP);
+      const out = cell[c] - (at(c - 10) + at(c + 10)) / 2;
+      raw[c] = 2.4 * force * open[c] * tall ** 2 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out));
     }
+    for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * open[c] * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
+    // Every bit taken off flies: heavier grains, then less wear, when the air is full
+    const grains = crumbs.reduce((k, p) => k + (p.ride ? 1 : 0), 0), free = Math.min(MAX_GRAINS - grains, CFG.maxCrumbs - crumbs.length);
+    const size = clamp(total / 70, 26, 110), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
+    let sum = 0;
+    for (let i = 0; i < w; i++) {
+      const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, d = Math.min(n - 1, c + 1);
+      const edge = Math.max(0, h[i] - (h[Math.max(0, i - 5)] + h[Math.min(w - 1, i + 5)]) / 2 - 0.3);
+      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.5 * force * mix(open[c], open[d], u - c), h[i] * 4) * k;
+      if (by > 0) { const got = ground.lift(i, by); took[Math.min(n - 1, i / STEP | 0)] += got; sum += got; }
+    }
+    ground.loft = (ground.loft || 0) + sum;
+    if (sum > 0) ground.shaped = true;
+    for (; ground.loft >= size && sum > 0; ground.loft -= size) {
+      let pick = Math.random() * sum, c = 0;
+      while (c < n - 1 && (pick -= took[c]) > 0) c++;
+      loft(clamp((c + Math.random()) * STEP, 0, w - 1), size);
+    }
+    // Snow cleared from under controls blows back in from the windward side
+    if (ground.rich) ground.owed = 0;
+    if (ground.owed > size && free > 60) { ground.owed -= size; loft(way > 0 ? 0 : w - 1, size); }
+  }
+  // How far a grain flies before it starts to fall: farther in harder wind
+  const flight = () => Math.abs(airflow) * rand(0.6, 2.2);
+  function loft(i, m) {
+    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - rand(1, 4), vx: airflow * rand(0.3, 0.8), vy: -rand(6, 25), m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(1.1, 2.2), low: true, reach: flight(), high: rand(7, 30) });
+  }
+  // A grain skims up over the snow ahead, flies level past the crest, then falls
+  function fly(p, dt) {
+    const wind = Math.abs(airflow), was = p.x;
+    p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt);
+    p.reach -= Math.abs(p.vx) * dt;
+    const up = p.reach > 0 && wind > 25, over = groundTop(p.x + Math.sign(p.vx) * 40) - p.high - p.y;
+    if (up && over < 0) p.vy += (over * 6 - p.vy) * Math.min(1, 8 * dt);
+    else if (up) p.vy += (6 - p.vy) * Math.min(1, 3 * dt);
+    else p.vy += 90 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    // What leaves along the bottom comes back in on the windward side
+    if (!ground.has(p.x - area.x)) {
+      if (ground.rich) return false;
+      p.x = area.x + (p.x < area.x ? ground.w - 1 : 0); p.y = Math.min(p.y, groundTop(p.x) - 2);
+      return true;
+    }
+    const deep = p.y - groundTop(p.x);
+    if (deep < 0) return true;
+    // It stops at the foot of a wall
+    if (deep > 16) { p.x = was; return rest(p); }
+    if (up) { p.y = groundTop(p.x) - 1; return true; }
+    return touchDown(p);
+  }
+  // Shelter keeps a grain; on open snow, or where there is no room, the wind takes most of them on
+  function touchDown(p) {
+    const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1);
+    if (lee && p.t < 9) {
+      const full = ground.at(p.x - area.x) > lee.cap[c];
+      if (full || Math.random() < 0.72 * lee.open[c]) { p.low = true; p.reach = flight(); p.high = rand(7, 30); p.y = groundTop(p.x) - 1; p.vy = -rand(6, 25); return true; }
+    }
+    return rest(p);
+  }
+  // A landing grain rolls down a steep place; the snow lying there does not move
+  function rest(p) {
+    let i = clamp(p.x - area.x, 0, ground.w - 1);
+    const steep = (lee?.steep || 0.7) * 8;
+    for (let n = 0; n < 60; n++) {
+      const here = ground.at(i), l = i >= 8 ? here - ground.at(i - 8) : 0, r = i + 8 < ground.w ? here - ground.at(i + 8) : 0;
+      if (Math.max(l, r) <= steep) break;
+      i += l > r ? -8 : 8;
+    }
+    // It rolls off a bump, or every ripple would catch grains and grow
+    for (const d of [16, 28]) {
+      const l = ground.at(clamp(i - d, 0, ground.w - 1)), r = ground.at(clamp(i + d, 0, ground.w - 1));
+      if (ground.at(i) > (l + r) / 2 + 0.3) i = clamp(i + (Math.random() < 0.5 ? -d : d), 0, ground.w - 1);
+    }
+    hold(i, p.m);
+    return false;
   }
 
   // Fallen snow stays where it lands, or beside a control that needs the room
@@ -966,12 +1017,11 @@
     if (left > 0) fresh.push(piece(p.x, y - 2, p.vx * 0.3, -30, left));
   }
 
-  // A wind-blown lump reaches the bottom snow: it stays in shelter, else it may bounce on
+  // Something reaches the bottom snow
   function land(p) {
     const i = p.x - area.x;
     if (!ground.has(i)) return false;
-    if (p.ride && p.t < 6 && sheltered && !sheltered(i) && Math.random() < 0.5) { p.y = groundTop(p.x) - 2; p.vy = -rand(8, 30); return true; }
-    if (p.ride) { hold(i, p.m); return false; }
+    if (p.ride) return touchDown(p);
     // Moving snow does not stick: it scatters and slides on
     if (p.r > 8 && p.vy > 60) { shatter(p, groundTop(p.x), 700); return false; }
     p.vx += rand(-0.3, 0.3) * Math.abs(p.vy); p.vy = 0; p.slid = 0; p.drag = p.spin ? rand(2.5, 6) : rand(1.2, 4);
@@ -983,6 +1033,7 @@
     crumbs = crumbs.filter((p) => {
       p.t += dt;
       if (p.slid !== undefined) return slide(p, dt);
+      if (p.low) return fly(p, dt);
       const above = p.y, fromX = p.x;
       if (p.ride) { p.vy += 34 * dt; p.vx += (airflow * p.ride - p.vx) * Math.min(1, 2.5 * dt); }
       else { p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt; }
@@ -993,8 +1044,6 @@
       else if (!p.ride && p.y > groundTop(p.x) + 8 + Math.abs(p.vx * dt) * 1.5 && above <= groundTop(fromX) + 1) { p.x = fromX; p.vx *= -0.25; }
       if (p.spin && p.m > 40 && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { shatter(p, driftTop(p.x), 35); return false; }
       if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride) drift.shift(p.x - box.x, p.m, 34); else drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
-      // What leaves along the bottom comes back in on the windward side
-      if (p.low && !ground.rich && !ground.has(p.x - area.x)) { p.x = area.x + (p.x < area.x ? ground.w - 1 : 0); p.y = Math.min(p.y, groundTop(p.x) - 2); }
       if (p.y >= groundTop(p.x)) return land(p);
       return p.x > area.x - 40 && p.x < area.x + area.w + 40 && p.t < 8;
     });
