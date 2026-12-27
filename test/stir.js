@@ -28,3 +28,19 @@ window.stirTest = (wind = 0, path = [[250, 180], [1050, 230]], ms = 500) => {
   const from = Date.now(); go(30); const cost = (Date.now() - from) / 30; go(300);
   return { power, frameMs: cost, goneAfter10s: !S.state.stir, bad: S.state.flakes.some((f) => Number.isNaN(f.x + f.y)) };
 };
+// flurryTest(height, speed): in calm air, moves the pointer back and forth `height` px above the bottom snow; returns grains raised, how high they
+// got, how much the snow changed and whether any was lost; leaves the page as it was 0.3 s after the last move
+window.flurryTest = (height = 60, speed = 1200, strokes = 4) => {
+  const S = claudeSnowDay, { area } = S.state, g = () => S.state.ground, sum = (l, f) => [...l].reduce((a, v) => a + f(v), 0); S.prefs.storm = false;
+  const total = () => sum(g().h, (v) => v) + sum(g().firm, (v) => v / 9) + sum(g().wait || [], (v) => v * 4) + sum(S.state.crumbs, (c) => c.m) + (g().owed || 0) + (g().loft || 0) + (g().dust || 0);
+  const before = g().h.slice(), snow = total(), main = document.querySelector('main'); let most = 0, high = 0, wind = 0;
+  const watch = () => { step(0.03); most = Math.max(most, S.state.crumbs.length); wind = Math.max(wind, S.state.stir?.power || 0); for (const p of S.state.crumbs) high = Math.max(high, area.y + area.h - g().at(p.x - area.x) - p.y); };
+  let x = 850, way = 1;
+  for (let k = 0; k < strokes * 450 / speed / 0.033; k++) {
+    x += way * speed * 0.033; if (x > 1250 || x < 800) way = -way;
+    const e = new PointerEvent('pointermove', { clientX: x, clientY: area.y + area.h - g().at(Math.max(0, Math.min(area.w - 1, x - area.x))) - height, bubbles: true });
+    Object.defineProperty(e, 'timeStamp', { value: 3e6 + (window.stirClock = (window.stirClock || 0) + 33) }); main.dispatchEvent(e); watch();
+  }
+  for (let k = 0; k < 10; k++) watch();
+  return { most, high: Math.round(high), wind: Math.round(wind), rose: +Math.max(...g().h.map((v, i) => v - before[i])).toFixed(1), fell: +Math.min(...g().h.map((v, i) => v - before[i])).toFixed(1), lost: Math.round(snow - total()) };
+};
