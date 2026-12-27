@@ -38,7 +38,7 @@ const film = [], began = Date.now();
 for (let m = 0; m <= hours * 60; m += 5) {
   if (m) step(300);
   const g = [...S.state.ground.h].map((v) => +v.toFixed(1)), d = [...S.state.drift.h].map((v) => +v.toFixed(1)), old = film[film.length - 2];
-  film.push({ m, g, d, ground: about(g, old?.g), drift: about(d, old?.d), grains: S.state.crumbs.length, wind: Math.round(S.state.air.speed), real: Math.round((Date.now() - began) / 1000), more: { trees: Math.round((S.state.trees || []).reduce((a, t) => a + t.boughs.reduce((q, b) => q + b.load, 0), 0)), falls: (S.state.trees || []).reduce((a, t) => a + (t.falls || 0), 0), calved: S.state.drift.calved || 0, extra: Math.round(S.state.ground.extra || 0) } });
+  film.push({ m, g, d, ground: about(g, old?.g), drift: about(d, old?.d), grains: S.state.crumbs.length, wind: Math.round(S.state.air.speed), real: Math.round((Date.now() - began) / 1000), more: { trees: Math.round((S.state.trees || []).reduce((a, t) => a + t.boughs.reduce((q, b) => q + b.load, 0), 0)), falls: (S.state.trees || []).reduce((a, t) => a + (t.falls || 0), 0), oak: S.state.oaks?.flatMap((o) => o.limbs).map((l) => (l.log || []).filter((f) => f[0] > S.state.clock - 300)), boxExtra: Math.round(S.state.drift.extra || 0), calved: S.state.drift.calved || 0, extra: Math.round(S.state.ground.extra || 0) } });
   fs.writeFileSync(out, JSON.stringify(film));
 }
 const last = film[film.length - 1]; if (last.g.some(Number.isNaN) || last.d.some(Number.isNaN)) { console.log('NaN heights'); process.exit(1); }

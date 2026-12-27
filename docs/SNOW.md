@@ -1,6 +1,12 @@
 # Snow under the pointer, snowballs, snowmen and trees
 
-- **Trees (`plant`, `stepTrees`, `slip`, `drawTrees`; user's idea, 2026-12-27; `trees` setting, 0 = none).** Only in the free page width beside the message box, never behind it or the text under it. Each bough holds `load` px² of snow, more on the windward side, sags, and lets go above its random `limit`; the fall may take the boughs below along (`due`, `hit`). Fast mouse moves shake it off (`brush`). Boughs under the bottom snow hold nothing.
+- **Old bare trees at the page's edges (`growOaks`, `stepOaks`, `shed`, `drawOaks`; user's sketch, 2026-12-27; `oak` setting, % size): brown trunk, no leaves, limbs reaching over the page; big one right, smaller one left.** They belong to the foreground, like the snow.
+  - Limb tips drop little snow often, the part near the trunk seldom but a lot (user). It follows from an even build-up (`load`) and what the wood can hold (`holds`, by thickness): never set rates per place. Measured in a blizzard on the big tree's upper limb: outer fifth ~66 falls an hour, median ~210 px²; near the trunk ~12, up to ~4200.
+  - The tree leans over as it fills (`lean`, `flex`) and springs back when the snow falls (user). Everything is worked out as if on the right; `way` -1 mirrors it.
+  - Falls on the message box pile up there, then pack down to the usual depth (`drift.extra`, tau 75 s), or they would bury the greeting.
+  - The tops fade out above 125 px: claude.ai's solid bar would cut them off in a hard line, and drawing over the bar would cover its buttons.
+  - In light mode the snow on limbs is tinted (`look.limb`); white vanishes on the white page.
+- **Small pines (`plant`, `stepTrees`, `slip`, `drawTrees`; 2026-12-27; `trees` setting, default 0).** Off by default: the user finds them far background, while the snow is foreground. Only in the free page width beside the message box, never behind it or the text under it. Each bough holds `load` px² of snow, more on the windward side, sags, and lets go above its random `limit`; the fall may take the boughs below along (`due`, `hit`). Fast mouse moves shake it off (`brush`). Boughs under the bottom snow hold nothing.
   - Fallen clods (`dump`) stay where they land (`settleAt`): through `slide()` they would spread out and leave no pile.
   - Snow from trees and box is extra: `ground.extra` packs the old snow down evenly by the same amount (tau 240 s), or the depth creeps up.
   - `drawTrees` keeps a picture per tree and repaints only what moved: drawing them every frame tripled the cost of a calm frame.

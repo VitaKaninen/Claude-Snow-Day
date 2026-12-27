@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.37.0
+// @version     0.38.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -41,19 +41,19 @@
   };
   const KEY = 'claude-snow-day.off';
   const PREFS_KEY = 'claude-snow-day.settings';
-  // Defaults reproduce the original, except gustLow, caught and trees
+  // Defaults reproduce the original, except gustLow, caught and the trees
   const DEFAULTS = {
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
     sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50, strip: 44,
     storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0,
-    driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100, throwSpeed: 900, trees: 5,
+    driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100, throwSpeed: 900, trees: 0, oak: 100,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
   const FIELDS = [
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
     ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Air moved by the mouse', '%', 0, 500, 'gust'], ['Same, close to the bottom snow', '%', 0, 500, 'gustLow'], ['Caught by the message box, biggest first', '%', 0, 100, 'caught'], ['Empty strip at the top', 'px', 0, 300, 'strip']],
     ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
-    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Trees beside the message box', '0 = none', 0, 12, 'trees']],
+    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Bare trees at the sides', '% size, 0 = none', 0, 150, 'oak'], ['Small trees in the background', '0 = none', 0, 12, 'trees']],
   ];
   function readPrefs() {
     let saved = {};
@@ -69,8 +69,8 @@
   const NEST = 0.85;
   const HEAD_MIN_BASE = 10.5;
 
-  const DARK = { flake: '#ffffff', far: 0.31, near: 0.53, size: 1, speed: 1, amount: 1, body: '#e9e9e8', ink: [0, 0, 0], inkA: 0.05, rim: 0, crumb: '#e9e9e8', grain: 0.35, ball: 0.8, twig: '#403f39', pine: ['#2f3d37', '#394a42'], pineFar: ['#27322d', '#2e3a35'], snowFar: '#b4b6b6', bark: '#3a332d', frost: '#b9bec4' };
-  const LIGHT = { flake: '#aac5e6', far: 1, near: 1, size: 1.26, speed: 1.5, amount: 1.8, body: '#ffffff', ink: [172, 202, 242], inkA: 0.3, rim: 0.2, crumb: '#ddeaf9', grain: 0.14, ball: 0.4, twig: '#3d3d3a', pine: ['#7d9a8d', '#8fab9e'], pineFar: ['#a9bfb5', '#b8cac1'], snowFar: '#f2f7fd', bark: '#94887c', frost: '#bcd3ee' };
+  const DARK = { flake: '#ffffff', far: 0.31, near: 0.53, size: 1, speed: 1, amount: 1, body: '#e9e9e8', ink: [0, 0, 0], inkA: 0.05, rim: 0, crumb: '#e9e9e8', grain: 0.35, ball: 0.8, twig: '#403f39', pine: ['#2f3d37', '#394a42'], pineFar: ['#27322d', '#2e3a35'], snowFar: '#b4b6b6', bark: '#3a332d', limb: '#e9e9e8', oak: ['#28231f', '#3d352e', '#1d1916'], frost: '#b9bec4' };
+  const LIGHT = { flake: '#aac5e6', far: 1, near: 1, size: 1.26, speed: 1.5, amount: 1.8, body: '#ffffff', ink: [172, 202, 242], inkA: 0.3, rim: 0.2, crumb: '#ddeaf9', grain: 0.14, ball: 0.4, twig: '#3d3d3a', pine: ['#7d9a8d', '#8fab9e'], pineFar: ['#a9bfb5', '#b8cac1'], snowFar: '#f2f7fd', bark: '#94887c', limb: '#d9e6f7', oak: ['#7d7064', '#9c8e80', '#6b5f55'], frost: '#bcd3ee' };
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -360,7 +360,7 @@
   }
   function growSnow(dt) {
     const to = goals();
-    loadTrees(dt);
+    loadTrees(dt); loadOak(dt);
     clock += dt;
     const start = prefs.groundAfter * 60, over = Math.min(dt, clock - start), k = prefs.buildSpeed / 100;
     dt *= k;
@@ -1356,7 +1356,7 @@
     const i = p.x - area.x;
     if (!ground.has(i)) return false;
     if (p.ride !== undefined) return touchDown(p);
-    if (p.dump) { settleAt(i, p.m, 14); return false; }
+    if (p.dump) { ground.extra = (ground.extra || 0) + p.m; settleAt(i, p.m, 14); return false; }
     // Moving snow does not stick: it scatters and slides on
     if (p.r > 8 && p.vy > 60) { shatter(p, groundTop(p.x), 700); return false; }
     p.vx += rand(-0.3, 0.3) * Math.abs(p.vy); p.vy = 0; p.slid = 0; p.drag = p.spin ? rand(2.5, 6) : rand(1.2, 4);
@@ -1377,6 +1377,7 @@
       // Torn-out snow leaves its hole first; after that, walls stop it
       if (p.free) { if (p.vy < 0 && p.y >= groundTop(p.x)) return true; p.free = false; }
       else if (p.ride === undefined && p.y > groundTop(p.x) + 8 + Math.abs(p.vx * dt) * 1.5 && above <= groundTop(fromX) + 1) { p.x = fromX; p.vx *= -0.25; }
+      if (p.dump && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { drift.add(p.x - box.x, p.m, 26); drift.extra = (drift.extra || 0) + p.m; return false; }
       if (p.spin && p.m > 40 && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { shatter(p, driftTop(p.x), 35); return false; }
       if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride !== undefined) drift.shift(p.x - box.x, p.m, 34); else drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
       if (p.y >= groundTop(p.x)) return land(p);
@@ -1392,12 +1393,12 @@
   let trees = [], forest = '';
   // Free page width left and right of the message box, as [from, to] in page columns
   function clearings() {
-    const l = box.x - area.x, r = l + box.w;
-    return [[34, l - 26], [r + 26, area.w - 34]].filter(([a, b]) => b - a > 70);
+    const l = box.x - area.x, r = l + box.w, trunk = (way) => 90 * (oaks.find((o) => o.way === way)?.k || 0);
+    return [[34 + trunk(-1), l - 26], [r + 26, area.w - 34 - trunk(1)]].filter(([a, b]) => b - a > 70);
   }
   function plant() {
     const zones = clearings(), total = zones.reduce((a, [l, r]) => a + r - l, 0), n = Math.min(Math.round(prefs.trees), Math.floor(total / 55));
-    const key = `${n} ${Math.round(area.w)} ${Math.round(area.h)} ${Math.round(box.x)} ${Math.round(box.w)} ${prefs.groundScale}`;
+    const key = `${n} ${prefs.oak} ${Math.round(area.w)} ${Math.round(area.h)} ${Math.round(box.x)} ${Math.round(box.w)} ${prefs.groundScale}`;
     if (key === forest) return;
     forest = key;
     const { ground: goal } = goals(), mean = goal.reduce((a, b) => a + b, 0) / goal.length, dice = (k) => noise(k * 7, ground.seed + 3), old = trees;
@@ -1444,6 +1445,11 @@
         if (b.due > 0 && (b.due -= dt) <= 0) slip(t, b, b.hit); else if (b.load > b.limit * gust) slip(t, b, 0);
       }
     }
+    // On the box, what fell from above packs down to the usual depth
+    if (drift.extra > 1) {
+      const goal = boxGoal(), over = goal.map((g, i) => Math.max(0, drift.h[i] - g)), all = over.reduce((p, q) => p + q, 0), by = Math.min(all, drift.extra) * (1 - Math.exp(-dt / 75));
+      if (all < 1) drift.extra = 0; else { for (let i = 0; i < drift.w; i++) drift.h[i] -= over[i] * by / all; drift.extra -= by; }
+    }
     // Snow from the trees and the box comes on top of what lies there: the old snow packs down by as much
     if (ground.extra > 1) {
       const sum = (a) => a.reduce((p, q) => p + q, 0), lying = sum(ground.h), over = lying + (ground.aloft || 0) - sum(goals().ground);
@@ -1455,13 +1461,13 @@
   }
   // Snow that falls as clods and dust, and piles up where it lands
   function drops(m, at, vx, dust) {
-    ground.extra = (ground.extra || 0) + m;
     let left = m;
     for (let free = CFG.maxGrains - blownNow; left > m * (1 - dust) && free > 0; free--) {
       const r = rand(0.9, 1.9), [x, y] = at(Math.random());
       crumbs.push({ x, y: y - rand(0, 5), vx: vx + airflow * 0.4 + rand(-12, 12), vy: rand(0, 50), m: weigh(r), r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
       left -= weigh(r);
     }
+    ground.extra = (ground.extra || 0) + m - left;
     while (left > 1) {
       const part = left < 30 ? left : Math.min(left, rand(25, 210)), [x, y] = at(Math.random()), p = piece(x, y - rand(0, 6), vx + rand(-14, 14), rand(0, 40), part);
       p.dump = true; crumbs.push(p); left -= part;
@@ -1536,6 +1542,202 @@
       };
       snow(1 + Math.min(4, deep * 0.45), look.frost); snow(0.5, back ? look.snowFar : look.body);
     }
+  }
+
+  // ---- old bare trees at the page's edges, a big one right and a smaller one left: limbs reach over the page and carry a ridge of snow.
+  // A tree is worked out as if it stood on the right; the left one is mirrored when it is placed (`way` = -1).
+  // Snow builds up equally fast all along; thin wood holds little, so the tips let go often and the thick part seldom, but then a lot.
+  // The whole tree leans over as it fills up and springs back when the snow falls
+
+  const CELL = 6;
+  let oaks = [], oakKey = '';
+  const curve = (p, t) => { const q = 1 - t; return [0, 1].map((k) => q ** 3 * p[0][k] + 3 * q * q * t * p[1][k] + 3 * q * t * t * p[2][k] + t ** 3 * p[3][k]); };
+  function growOaks() {
+    const rooms = [area.w + area.x - box.x - box.w, box.x - area.x], size = prefs.oak / 100, key = [size, area.w, area.h, ...rooms].map((v) => Math.round(v * 10)).join();
+    if (key === oakKey) return;
+    oakKey = key;
+    const old = oaks;
+    oaks = size > 0 ? rooms.map((room, n) => (room < 120 ? null : growOak(room, n ? size * 0.62 : size, n ? -1 : 1))).filter(Boolean) : [];
+    for (const o of oaks) old.find((q) => q.way === o.way)?.limbs.forEach((was, m) => o.limbs[m].load.forEach((_, i, load) => { load[i] = Math.min(o.limbs[m].holds[i], was.load[Math.floor(i / o.limbs[m].n * was.n)]); }));
+  }
+  function growOak(room, size, way) {
+    const W = area.w, H = area.h, k = clamp(room / 350, 0.45, 1.2) * size, r = W - room;
+    const limb = (path, thick, thin, seed) => {
+      let long = 0; for (let n = 1; n <= 60; n++) { const a = curve(path, (n - 1) / 60), b = curve(path, n / 60); long += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+      const n = Math.ceil(long / CELL), at = Array.from({ length: n + 1 }, (_, i) => curve(path, i / n)), half = at.map((_, i) => mix(thick, thin, (i / n) ** 0.7) * (1 + 0.12 * Math.sin(i / 5 + seed) + 0.08 * Math.sin(i / 2.3 + seed * 2)));
+      const twigs = [];
+      for (let q = 0; q < Math.round(long / 62); q++) {
+        const d = (m) => noise(q * 11 + m, seed), i = Math.round(n * (0.24 + 0.74 * (q + d(1) * 0.8) / Math.round(long / 62)));
+        if (i <= n) twigs.push({ i, turn: d(2) < 0.72 ? rand(0.55, 1.15) : rand(-0.7, -0.35), long: (34 + 70 * d(3)) * Math.min(1, k + 0.2), wide: Math.max(1.6, half[i] * 0.36), seed: d(4) * 50 });
+      }
+      const holds = half.map((v) => 3 + 2.1 * v ** 0.78);
+      return { at, half, n, twigs, holds, load: new Float64Array(n + 1), grip: holds.map(() => rand(0.75, 1.3)), flex: 0, dip: 0, due: [], falls: 0, seed };
+    };
+    const base = W - 95 * k, limbs = way > 0 ? [
+      limb([[W - 55 * k, 0.31 * H], [W - 270 * k, 0.18 * H], [mix(W, W * 0.66, Math.min(1.3, size)), 0.12 * H], [mix(W, W * 0.5, Math.min(1.4, size)), 0.205 * H]], 27 * k, 3.5, 3),
+      limb([[W - 45 * k, 0.53 * H], [W - 130 * k, 0.45 * H], [mix(base, r, 0.55), 0.4 * H], [mix(base, r, 0.86), 0.475 * H]], 13 * k, 2.5, 8),
+    ] : [
+      limb([[W - 45 * k, 0.43 * H], [W - 170 * k, 0.32 * H], [mix(base, r, 0.62), 0.27 * H], [mix(base, r, 0.84), 0.33 * H]], 22 * k, 3, 14),
+      limb([[W - 50 * k, 0.29 * H], [W - 130 * k, 0.21 * H], [mix(base, r, 0.35), 0.17 * H], [mix(base, r, 0.6), 0.2 * H]], 13 * k, 2.5, 21),
+    ];
+    return { k, way, limbs, lean: 0, push: 0 };
+  }
+  // Left edge of the trunk, px from the page's right edge, by share of the page's height
+  const TRUNK = [[0, 165], [0.16, 142], [0.3, 116], [0.5, 86], [0.75, 66], [0.88, 76], [0.96, 108], [1.02, 170]];
+  function loadOak(dt) {
+    const by = dt * prefs.buildSpeed / 100 * 0.0055 * Math.min(7, falling ** 0.55);
+    for (const { limbs } of oaks) for (const l of limbs) for (let i = 0; i <= l.n; i++) {
+      l.load[i] += by * (0.75 + 0.5 * noise(i / 9, l.seed));
+      if (dt > 1) l.load[i] = Math.min(l.load[i], l.holds[i] * l.grip[i] * 0.93);
+    }
+  }
+  function stepOaks(dt) {
+    growOaks();
+    const gust = 1 - 0.12 * ease(60, 130, Math.abs(airflow));
+    for (const o of oaks) {
+      let all = 0, most = 0;
+      for (const l of o.limbs) {
+        let weight = 0;
+        for (let i = 0; i <= l.n; i++) { weight += l.load[i] / l.holds[i] * (i / l.n); all += l.load[i] * i; most += l.holds[i] * i; }
+        const want = weight / l.n * 44 * o.k + clamp(airflow / 95, -1.5, 1.5) * 2.5 * (0.5 + noise(clock * 0.7, l.seed));
+        l.dip += ((want - l.flex) * 38 - l.dip * 2.2) * dt; l.flex += l.dip * dt;
+        // Snow evens out a little along the limb
+        for (let i = 1; i <= l.n; i++) { const m = (l.load[i] - l.load[i - 1]) * Math.min(0.3, 0.02 * dt); l.load[i] -= m; l.load[i - 1] += m; }
+        for (let i = l.n; i >= 6; i--) if (l.load[i] > l.holds[i] * l.grip[i] * gust) { shed(o, l, i, 1); break; }
+        if (l.due.length) { for (const d of l.due) d.t -= dt; const now = l.due.filter((d) => d.t <= 0); l.due = l.due.filter((d) => d.t > 0); for (const d of now) shed(o, l, d.i, 0.8); }
+      }
+      // How far the top of the trunk has gone over toward the page, px
+      const want = 52 * o.k * all / most - o.way * clamp(airflow / 95, -1.5, 1.5) * 3 * o.k * (0.6 + 0.8 * noise(clock * 0.5, o.way + 4));
+      o.push += ((want - o.lean) * 16 - o.push * 1.5) * dt; o.lean += o.push * dt;
+    }
+  }
+  const leanAt = (o, y) => o.lean * Math.max(0, 1 - y / area.h) ** 1.6;
+  // Where cell i of a limb is, with the limb bent by its snow and carried along by the leaning trunk
+  function limbPoint(o, l, i) {
+    const [x0, y0] = l.at[0], turn = 1.6 * o.lean / area.h * Math.max(0, 1 - y0 / area.h) ** 0.6, dx = l.at[i][0] - x0, dy = l.at[i][1] + l.flex * (i / l.n) ** 2 - y0, a = Math.cos(turn), b = Math.sin(turn);
+    return [x0 - leanAt(o, y0) + dx * a + dy * b, y0 - dx * b + dy * a];
+  }
+  const limbAt = (o, l, i) => { const [x, y] = limbPoint(o, l, i); return [o.way > 0 ? area.x + x : area.x + area.w - x, area.y + y]; };
+  // A stretch of snow around cell i slides off: long where the wood is thick, short at the tip
+  function shed(o, l, i, share) {
+    const reach = Math.round((14 + 3.4 * l.holds[i] * rand(0.6, 1.5)) / CELL);
+    let a = i, b = i, m = 0;
+    while (a > 4 && i - a < reach && l.load[a - 1] > l.holds[a - 1] * 0.3) a--;
+    while (b < l.n && b - i < reach && l.load[b + 1] > l.holds[b + 1] * 0.3) b++;
+    const parts = [];
+    for (let c = a; c <= b; c++) {
+      const by = l.load[c] * rand(0.8, 0.98) * share * ease(-1, 2, Math.min(c - a, b - c));
+      l.load[c] -= by; l.grip[c] = rand(0.75, 1.3); m += by * CELL; parts.push(c);
+    }
+    if (m < 15) return;
+    l.falls++; l.dip -= Math.min(60, m * 0.035) * (i / l.n); l.log = [...(l.log || []).slice(-199), [Math.round(clock), +(i / l.n).toFixed(2), Math.round(m)]];
+    drops(m, (s) => { const [x, y] = limbAt(o, l, parts[Math.min(parts.length - 1, s * parts.length | 0)]); return [x + rand(-4, 4), y - l.half[i] * 0.4]; }, airflow * 0.12, mix(0.12, 0.35, ease(20, 110, Math.abs(airflow))));
+    // A heavy fall jolts the limb, and what was nearly ready farther out comes down too
+    if (m > 700) for (let c = b + 6; c <= l.n; c += 10) if (l.load[c] > l.holds[c] * 0.4 && Math.random() < 0.8) l.due.push({ i: c, t: rand(0.15, 0.7) });
+  }
+  function brushOaks(x, y, speed) {
+    if (speed < 250) return;
+    for (const o of oaks) for (const l of o.limbs) for (let i = 4; i <= l.n; i += 2) { const [a, b] = limbAt(o, l, i); if (Math.abs(a - x) < 7 && y < b + l.half[i] + 8 && y > b - l.half[i] - l.load[i] - 10 && l.load[i] > 2) { shed(o, l, i, 1); l.dip += 20 * i / l.n; return; } }
+  }
+  function drawOaks(c) {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const repaint = (art, paint) => {
+      const g = art.c.getContext('2d'), { x, y, w } = art;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, art.c.width, art.c.height); g.setTransform(dpr, 0, 0, dpr, -x * dpr, -y * dpr);
+      paint(g);
+      // It fades out toward the top, like the flakes: the page's own bar would cut it off in a hard line
+      const fade = g.createLinearGradient(0, 48, 0, 125);
+      fade.addColorStop(0, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalCompositeOperation = 'destination-out'; g.fillStyle = fade; g.fillRect(x, y, w, 125 - y); g.globalCompositeOperation = 'source-over';
+    };
+    const blank = (x, y, w, h) => ({ c: canvas(Math.ceil(w * dpr), Math.ceil(h * dpr)), look, dpr, x, y, w, h, lean: Infinity, flex: 0, load: [] });
+    const stale = (art) => !art || art.look !== look || art.dpr !== dpr;
+    for (const o of oaks) {
+      c.save();
+      c.globalAlpha = shown; c.translate(area.x + (o.way > 0 ? 0 : area.w), area.y); c.scale(o.way, 1);
+      for (const l of o.limbs) {
+        if (stale(l.art)) {
+          const rows = l.at.map((p) => p[1]), top = Math.max(0, Math.min(...rows) - 90), left = l.at[l.n][0] - 150;
+          l.art = blank(left, top, area.w - left, Math.max(...rows) + 220 - top);
+        }
+        const { art } = l;
+        if (Math.abs(art.flex - l.flex) > 0.6 || Math.abs(art.lean - o.lean) > 0.4 || l.load.some((v, i) => Math.abs(v - art.load[i]) > 0.7)) {
+          repaint(art, (g) => paintLimb(g, o, l));
+          Object.assign(art, { flex: l.flex, lean: o.lean, load: l.load.slice() });
+        }
+        c.drawImage(art.c, art.x, art.y, art.w, art.h);
+      }
+      const wide = 270 * o.k;
+      if (stale(o.trunk)) o.trunk = blank(area.w - wide, 0, wide, area.h);
+      if (Math.abs(o.trunk.lean - o.lean) > 0.4) { repaint(o.trunk, (g) => paintTrunk(g, o)); o.trunk.lean = o.lean; }
+      c.drawImage(o.trunk.c, o.trunk.x, 0, wide, area.h);
+      c.restore();
+    }
+  }
+  // In page columns and rows
+  function paintTrunk(g, o) {
+    const { k } = o, W = area.w, H = area.h, edge = (t) => { const n = Math.max(1, TRUNK.findIndex((p) => p[0] >= t)), a = TRUNK[n - 1], b = TRUNK[n]; return W - leanAt(o, t * H) - k * (mix(a[1], b[1], ease(a[0], b[0], t)) + 2.5 * Math.sin(t * 61) + 1.6 * Math.sin(t * 143)); };
+    g.fillStyle = look.oak[0];
+    g.beginPath(); g.moveTo(W + 5, 0);
+    for (let y = 0; y <= H + 6; y += 6) g.lineTo(edge(y / H), y);
+    g.lineTo(W + 5, H + 6); g.fill();
+    g.save(); g.clip();
+    const shade = g.createLinearGradient(W - 130 * k, 0, W, 0);
+    shade.addColorStop(0, look.oak[1]); shade.addColorStop(1, look.oak[0]);
+    g.fillStyle = shade; g.fillRect(W - 270 * k, 0, 270 * k, H);
+    // Furrows in the bark follow the trunk's edge
+    g.lineCap = 'round';
+    for (let n = 0; n < 90; n++) {
+      const d = (m) => noise(n * 13 + m, 5 + o.way), from = d(1) * 1.05 - 0.05, off = d(2) ** 1.2 * 150 * k, long = 0.03 + 0.09 * d(3);
+      g.strokeStyle = look.oak[n % 3 ? 2 : 1]; g.lineWidth = 1 + 2.2 * d(4); g.beginPath();
+      for (let s = 0; s <= 6; s++) { const t = clamp(from + long * s / 6, 0, 1.01); g.lineTo(edge(t) + 5 + off * (1 - 0.25 * t) + 3 * Math.sin(s * 1.4 + n), t * H); }
+      g.stroke();
+    }
+    g.restore();
+  }
+  function paintLimb(g, o, l) {
+    const P = (i) => limbPoint(o, l, i), up = (i) => { const [a, b] = [P(Math.max(0, i - 1)), P(Math.min(l.n, i + 1))], q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / q, -(b[0] - a[0]) / q]; };
+    g.lineCap = g.lineJoin = 'round';
+    // Bare twigs, forking twice, with a line of snow on top
+    const twig = (x, y, turn, long, wide, seed, deep, snow) => {
+      const bend = 0.35 * Math.sin(seed * 3), x1 = x - Math.cos(turn + bend) * long * 0.5, y1 = y + Math.sin(turn + bend) * long * 0.5, x2 = x - Math.cos(turn) * long, y2 = y + Math.sin(turn) * long + long * 0.08;
+      const line = (color, w, drop) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(x, y - drop); g.quadraticCurveTo(x1, y1 - drop, x2, y2 - drop * 0.6); g.stroke(); };
+      line(look.oak[1], wide, 0);
+      if (snow > 0.15) line(look.limb, Math.min(wide * 0.9, 2.6) * snow, wide * 0.4 + 0.6);
+      if (deep) for (const [s, a] of [[0.45, 0.6], [0.72, -0.55], [0.95, 0.35]]) { const q = 1 - s; twig(q * q * x + 2 * q * s * x1 + s * s * x2, q * q * y + 2 * q * s * y1 + s * s * y2, turn + a * (0.8 + 0.4 * Math.sin(seed + s * 9)), long * (0.62 - 0.25 * s), wide * 0.6, seed + s * 7, deep - 1, snow); }
+    };
+    for (const t of l.twigs) { const [x, y] = P(t.i); twig(x, y, t.turn, t.long, t.wide, t.seed, 2, clamp(l.load[t.i] / l.holds[t.i], 0, 1)); }
+    const edge = (side) => { const out = []; for (let i = 0; i <= l.n; i++) { const [x, y] = P(i), [a, b] = up(i), s = -Math.sign(b) || 1; out.push([x + a * s * l.half[i] * side, y + b * s * l.half[i] * side]); } return out; };
+    const top = edge(1), low = edge(-1);
+    g.fillStyle = look.oak[1]; g.beginPath(); for (const p of top) g.lineTo(...p); for (const p of [...low].reverse()) g.lineTo(...p); g.closePath(); g.fill();
+    g.save(); g.clip();
+    // Darker underside and furrows along the limb
+    g.strokeStyle = look.oak[0]; for (let i = 0; i < l.n; i++) { g.lineWidth = l.half[i] * 0.95; g.beginPath(); g.moveTo(...low[i]); g.lineTo(...low[i + 1]); g.stroke(); }
+    for (let n = 0; n < l.n / 3; n++) {
+      const d = (m) => noise(n * 17 + m, l.seed + 1), from = d(1) * l.n | 0, s = d(2) * 1.7 - 0.85;
+      g.strokeStyle = look.oak[2]; g.lineWidth = 0.8 + 1.4 * d(3); g.beginPath();
+      for (let i = from; i <= Math.min(l.n, from + 3 + 9 * d(4)); i++) g.lineTo(mix(low[i][0], top[i][0], (s + 1) / 2), mix(low[i][1], top[i][1], (s + 1) / 2));
+      g.stroke();
+    }
+    g.restore();
+    // The ridge of snow, bulging a little over the wood
+    const deep = (i) => { let s = 0; for (let c = -2; c <= 2; c++) s += l.load[clamp(i + c, 0, l.n)]; return s / 5; };
+    const ridge = (drop, color) => {
+      let a = -1;
+      g.fillStyle = color;
+      for (let i = 0; i <= l.n + 1; i++) {
+        const snowy = i <= l.n && deep(i) > 0.7;
+        if (snowy && a < 0) a = i;
+        if (snowy || a < 0) continue;
+        const b = i - 1;
+        g.beginPath();
+        for (let c = a; c <= b; c++) g.lineTo(top[c][0], top[c][1] - deep(c) * (0.96 + 0.08 * Math.sin(c * 0.8 + l.seed)));
+        for (let c = b; c >= a; c--) { const h = Math.min(l.half[c] * 0.7, deep(c) * 0.3) * drop; g.lineTo(top[c][0], top[c][1] + h * (0.75 + 0.35 * Math.sin(c * 0.9 + l.seed * 3) + 0.2 * Math.sin(c * 0.37))); }
+        g.closePath(); g.fill();
+        a = -1;
+      }
+    };
+    ridge(1.35, look.frost); ridge(1, look.limb);
   }
 
   // ---- sweeping with the pointer
@@ -2033,7 +2235,7 @@
     t?.clearRect(area.x, area.y, area.w, barHigh);
     b.clearRect(area.x, area.y, area.w, area.h);
     f.clearRect(area.x, area.y, area.w, area.h);
-    drawTrees(b);
+    drawTrees(b); drawOaks(b);
     drawFlakes(b, t);
     b.globalAlpha = shown; drawGround(b); b.globalAlpha = 1;
     f.globalAlpha = shown;
@@ -2068,7 +2270,7 @@
     drift.cave(dt, tossFrom(box.x, box.y));
     if (pushed && !stillPushing()) pushed = null;
     stepFlakes(dt, now);
-    scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt); stepTrees(dt);
+    scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt); stepTrees(dt); stepOaks(dt);
     stepCrumbs(dt); stepBalls(dt);
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3) || (b.hello > 0 && b.hello < WAVE) || b.hand.hold > 0 && b.hand.hold < 1)) lastBusy = now;
     draw();
@@ -2111,7 +2313,7 @@
       mouse.vx = dx / dt; mouse.vy = dy / dt;
       follow(dx, dy, dt);
       wave(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed);
-      brush(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed);
+      brush(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed); brushOaks(e.clientX, e.clientY, mouse.speed);
       const fromX = mouse.x, fromY = mouse.y;
       mouse.x = e.clientX; mouse.y = e.clientY;
       sweep(fromX, fromY, e.clientX, e.clientY);
@@ -2149,5 +2351,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();
