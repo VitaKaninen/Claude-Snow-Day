@@ -84,3 +84,16 @@ window.lullTest = () => {
   for (const to of [0.5, 1, 2, 3, 5]) { for (; t < to; t += 0.25) { S.prefs.storm = false; air(0); step(0.25); } out.push(look(to)); }
   return out;
 };
+// riseTest([wind...]): in steady wind, how high blown grains get above where they were picked up, how far they go, and how long they last
+window.riseTest = (winds = [35, 45, 60, 80, 100, 130]) => winds.map((wind) => {
+  const S = claudeSnowDay, { area } = S.state, seen = new Map();
+  S.state.weather.wind = S.state.weather.toWind = wind; step(6);
+  for (let k = 0; k < 240; k++) {
+    step(0.03);
+    for (const p of S.state.crumbs) if (p.low) { const w = seen.get(p) || (p.t < 0.1 ? { x: p.x, y: p.y, up: 0, off: 0 } : null); if (!w) continue; w.up = Math.max(w.up, w.y - p.y); w.off = Math.max(w.off, area.y + area.h - S.state.ground.at(p.x - area.x) - p.y); w.to = p.x; w.t = p.t; seen.set(p, w); }
+  }
+  const done = [...seen].filter(([p]) => !S.state.crumbs.includes(p)).map(([, w]) => w), at = (f, q) => { const l = done.map(f).sort((a, b) => a - b); return +(l[Math.floor(l.length * q)] ?? NaN).toFixed(1); };
+  return { wind, grains: done.length, aboveSurface: [at((w) => w.off, 0.5), at((w) => w.off, 0.95)], travel: [at((w) => Math.abs(w.to - w.x), 0.5), at((w) => Math.abs(w.to - w.x), 0.95)], seconds: at((w) => w.t, 0.5) };
+});
+// rough(): tallest tooth, px (largest difference from the mean of the columns 3 px either side)
+window.rough = () => { const h = claudeSnowDay.state.ground.h; let s = 0; for (let i = 3; i < h.length - 3; i++) s = Math.max(s, Math.abs(h[i] - (h[i - 3] + h[i + 3]) / 2)); return +s.toFixed(2); };

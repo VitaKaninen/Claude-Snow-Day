@@ -1,0 +1,15 @@
+# Wind on the bottom snow
+
+- **Bottom snow in wind (`pile`, user 2026-12-27): lying snow is anchored and never slides.** It leaves only as flying grains (`loft`, `fly`) and comes back only where a grain lands (`touchDown`, `rest`). Replaced Werner's slab model (v0.18.0-v0.25.0), whose hills glided at ~2 px/s. What must stay, or a known fault returns:
+  - No smoothing pass and no sliding of steep faces on `ground.h`; wear only lowers a column. Wear = height squared x (side facing the wind + what sticks out), zero in shelter (`open`).
+  - **Blown snow and background flakes obey one set of rules (`waft`; user, 2026-12-27): same wind speed, same falling speed (bigger falls faster), and it falls when the wind stops.** Never give grains a glide, a level phase or a slower fall of their own: they hung in the air. Lumps from the message box use it too. `lullTest()` compares the speeds.
+  - **Background snow is wet and sticks at first touch; blown snow is dry (user, 2026-12-27):** one small `bump` at pick-up, sized by the wind (about zero at 30 px/s, where wear starts), then it falls like any flake, bounces, skids like thrown snow (`skitter`) and settles where it stops. **Never push a grain up a slope or hold it at a height:** in weak wind it hung there and then dropped all at once. It climbs a leading edge in many short trips.
+  - Levers for distance: the numbers in `loft` (bump) and the drag in `skitter` (high in shelter, so snow stays behind hills). `riseTest()` measures rise and travel per wind speed: 95 % stay within 3 px of the surface at 40 px/s, ~10-15 at 60, ~50-110 at 100; median travel 9, 25, 63 px. Crossing the whole page was too far for the user.
+  - Wear on sharp edges compares with the local mean, never with single columns (each kink was copied along the slope as teeth), and stops inside pits (they dug slits). `rough()` shows the tallest tooth; 1-1.6 px is normal.
+  - `cap`/`low` (where hills may stand) are fixed in place and change in time through `placed()`; noise that travels along x makes the hills glide. Without the strong contrast in `cap` everything evens out within 4 minutes (user wants drifts and piles).
+  - A landing grain rolls off steep places and bumps (`rest`), or every ripple catches grains and grows.
+  - `aloft` counts flying and waiting snow in `grow`, or snowfall replaces it and the depth creeps up. **Nothing wraps round the page (user, 2026-12-27: a line of snow came in from an empty edge).** Snow leaving the page or melted under controls goes into `owed`, and `snowfall` spreads it over the page (tau 20 s), or the page empties.
+  - `bed` (solid layer under deep snow) and slopes that steepen with depth: without them 200 % depth makes two page-high walls.
+  - `ground.shaped` (set by wind or the pointer) makes a settings change scale the snow instead of cutting it to the calm goal.
+  - Landed snow goes into `wait` (cells) and `surface()` lets it out blurred, over ~2 s, or every landing jitters.
+  - Measured with `test/wind.js` (8 min of steady 95 px/s): 100 % depth mean ~97, peak ~146; 200 % in gusty storms mean ~198, peak ~350-420; 1.2 ms per frame without flakes (`MAX_GRAINS` 420).

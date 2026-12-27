@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.29.0
+// @version     0.30.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -823,7 +823,7 @@
       const pick = Math.random() * total, n = odds.findIndex((v) => v >= pick), i = way > 0 ? n : w - 1 - n;
       const top = baseY - h[i], got = -layer.shift(i, -45, 30, floor);
       if (got < 4 || crumbs.length >= CFG.maxCrumbs) continue;
-      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -rand(8, 30), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
+      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -bump() * rand(8, 40), m: got, r: 1 + 3.7 * Math.random() ** 1.9, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
     }
   }
 
@@ -897,17 +897,21 @@
     for (let c = 0; c < n; c++) {
       const tall = clamp((cell[c] - low[c]) / Math.max(20, cap[c] - low[c]), 0, 1.5), face = way * (at(c + 3) - at(c - 3)) / (6 * STEP);
       const out = cell[c] - (at(c - 10) + at(c + 10)) / 2;
-      raw[c] = 2.4 * force * open[c] * tall ** 2 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out));
+      raw[c] = 3 * force * open[c] * tall ** 2 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out));
     }
     for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * open[c] * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
     // Every bit taken off flies: heavier grains, then less wear, when the air is full
     const grains = crumbs.reduce((k, p) => k + (p.ride !== undefined ? 1 : 0), 0), free = Math.min(MAX_GRAINS - grains, CFG.maxCrumbs - crumbs.length);
     const size = clamp(total / 160, 12, 110), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
     let sum = 0;
+    // Sharp edges wear against the local mean; comparing with single columns copies every kink into a row of teeth
+    const upTo = new Float64Array(w + 1);
+    for (let i = 0; i < w; i++) upTo[i + 1] = upTo[i] + h[i];
     for (let i = 0; i < w; i++) {
       const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, d = Math.min(n - 1, c + 1);
-      const edge = Math.max(0, h[i] - (h[Math.max(0, i - 5)] + h[Math.min(w - 1, i + 5)]) / 2 - 0.3);
-      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.5 * force * mix(open[c], open[d], u - c), h[i] * 4) * k;
+      const l = Math.max(0, i - 6), r = Math.min(w, i + 7), out = h[i] - (upTo[r] - upTo[l]) / (r - l), edge = Math.max(0, out - 0.15 - Math.abs(i - (l + r - 1) / 2));
+      // No wear inside a pit, or it digs itself into a slit
+      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.8 * force * mix(open[c], open[d], u - c), h[i] * 4) * k * (1 - ease(0.2, 2, -out));
       if (by > 0) { const got = ground.lift(i, by); took[Math.min(n - 1, i / STEP | 0)] += got; sum += got; }
     }
     ground.loft = (ground.loft || 0) + sum;
@@ -920,45 +924,57 @@
   }
   // Blown snow moves like the flakes in the background: same wind, same falling speed, bigger is faster down
   const bulk = (p) => Math.sqrt(clamp((p.r - 0.9) / 2.6, 0, 1));
-  function waft(p, dt, climb) {
-    const big = bulk(p), follow = 3.5 + big * 2.5, down = sinking.slow + sinking.faster * big + sinking.lift;
-    p.vx += (airflow * (1.15 - 0.3 * big + p.ride) - p.vx) * Math.min(1, follow * dt);
-    p.vy += ((climb ?? down) - p.vy) * Math.min(1, (climb === undefined ? follow : 10) * dt);
+  function waft(p, dt) {
+    const big = bulk(p), follow = Math.min(1, (3.5 + big * 2.5) * dt);
+    p.vx += (airflow * (1.15 - 0.3 * big + p.ride) - p.vx) * follow;
+    p.vy += (sinking.slow + sinking.faster * big + sinking.lift - p.vy) * follow;
   }
-  // `reach` is how far it slides or flies before it sticks, counted from the crest on
-  function launch(p) {
-    const big = bulk(p);
-    p.low = true; p.reach = Math.abs(airflow) * (1.3 - 0.8 * big) * rand(0.5, 1.3); p.high = 10 + (1 - 0.75 * big) * rand(5, 60);
-    return p;
-  }
-  const kick = () => Math.min(1.3, Math.abs(airflow) / 80) * rand(15, 60);
+  // The bump that picks a grain up: nothing in wind that barely moves snow, more the harder it blows
+  const bump = () => clamp((Math.abs(airflow) - 30) / 65, 0, 1.6);
   function loft(i, m) {
-    crumbs.push(launch({ x: area.x + i, y: floorY() - ground.at(i) - rand(1, 4), vx: airflow * rand(0.7, 1), vy: -kick(), m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) }));
+    const p = { x: area.x + i, y: floorY() - ground.at(i) - 1, vx: airflow * rand(0.2, 0.5), vy: 0, m, r: 0.9 + 2.6 * Math.random() ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true };
+    // On a side facing the wind the bump points up along the slope
+    const way = Math.sign(airflow), up = clamp((ground.at(clamp(i + way * 12, 0, ground.w - 1)) - ground.at(clamp(i - way * 12, 0, ground.w - 1))) / 24, 0, 1);
+    p.vy = -bump() * (rand(45, 200) * (1 - 0.5 * bulk(p)) + 70 * up);
+    crumbs.push(p);
   }
-  // A grain slides up the side facing the wind; past the crest nothing holds it up and it falls like any flake
+  // A grain falls like any flake; nothing holds it up
   function fly(p, dt) {
-    const windy = Math.abs(airflow) > 25, was = p.x, way = Math.sign(airflow), pace = Math.abs(p.vx);
-    const ahead = groundTop(p.x + way * 40), rise = clamp((ahead - groundTop(p.x - way * 10)) / 50, -1.3, 0), over = ahead - p.high - p.y;
-    const climbs = windy && p.reach > 0 && rise < -0.08;
-    if (!climbs) p.reach -= pace * dt;
-    waft(p, dt, climbs && over < 0 ? pace * Math.max(over / 40, rise - 0.26) : undefined);
+    const was = p.x;
+    if (p.skid) return skitter(p, dt);
+    waft(p, dt);
     p.x += p.vx * dt; p.y += p.vy * dt;
-    // What leaves the page is gone; `snowfall` makes up for it
-    if (!ground.has(p.x - area.x)) { if (!ground.rich) ground.owed = (ground.owed || 0) + p.m; return false; }
+    if (!ground.has(p.x - area.x)) return leave(p);
     const deep = p.y - groundTop(p.x);
     if (deep < 0) return true;
     // It stops at the foot of a wall
     if (deep > 16) { p.x = was; return rest(p); }
-    return touchDown(p, windy);
+    return touchDown(p);
   }
-  // Dry snow slides up a side facing the wind and hops over level snow until it has gone far enough; a back slope, shelter or calm keeps it
-  function touchDown(p, windy) {
-    const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1);
-    if (!windy || !lee || !(lee.open[c] > 0.5) || p.t > 20) return rest(p);
-    if (p.reach <= 0) { if (ground.at(p.x - area.x) <= lee.cap[c]) return rest(p); launch(p); }
-    const way = Math.sign(airflow), slope = (groundTop(p.x + way * 12) - groundTop(p.x - way * 12)) / 24;
-    if (slope > 0.12) return rest(p);
-    p.y = groundTop(p.x) - 1; p.vy = slope < -0.08 ? 0 : -kick();
+  // What leaves the page is gone; `snowfall` makes up for it
+  function leave(p) {
+    if (!ground.rich) ground.owed = (ground.owed || 0) + p.m;
+    return false;
+  }
+  // Dry snow bounces a little where it lands, then skids
+  function touchDown(p) {
+    p.low = true; p.y = groundTop(p.x) - 1;
+    p.vx *= rand(0.65, 0.95); p.vy *= -rand(0, 0.5);
+    p.skid = p.vy > -9;
+    return true;
+  }
+  // It loses speed, faster uphill and in shelter, and settles where it stops; over an edge it falls again
+  function skitter(p, dt) {
+    const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1), was = p.x, top = groundTop(was);
+    const open = !lee ? 0 : ground.at(was - area.x) > lee.cap[c] ? 1 : lee.open[c] || 0;
+    const way = Math.sign(p.vx), up = Math.max(0, (groundTop(was - way * 8) - groundTop(was + way * 8)) / 16);
+    p.vx *= Math.exp(-mix(6, 0.9 + 1.5 * bulk(p) + 1.5 * up, open) * dt);
+    if (Math.abs(p.vx) < 9) return rest(p);
+    p.x += p.vx * dt;
+    if (!ground.has(p.x - area.x)) return leave(p);
+    const drop = groundTop(p.x) - top;
+    if (drop < -16) { p.x = was; return rest(p); }
+    if (drop > 1.2) { p.skid = false; p.vy = 0; } else p.y = groundTop(p.x) - 1;
     return true;
   }
   // A landing grain rolls down a steep place; the snow lying there does not move
@@ -1036,7 +1052,7 @@
   function land(p) {
     const i = p.x - area.x;
     if (!ground.has(i)) return false;
-    if (p.ride !== undefined) return rest(p);
+    if (p.ride !== undefined) return touchDown(p);
     // Moving snow does not stick: it scatters and slides on
     if (p.r > 8 && p.vy > 60) { shatter(p, groundTop(p.x), 700); return false; }
     p.vx += rand(-0.3, 0.3) * Math.abs(p.vy); p.vy = 0; p.slid = 0; p.drag = p.spin ? rand(2.5, 6) : rand(1.2, 4);
