@@ -36,11 +36,15 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **Done:** all of it. Rules and reasons: `docs/WIND.md`. Tests: `test/wind.js` (`windTest`, `pathTest`, `lullTest`, `riseTest`, `sortTest`, `rough`).
 
-**Last question to the user:** none open.
+**Last question to the user:** no decision open. Asked them to check in LibreWolf: strip setting 0 there too (saved per browser), snow visible at the very top; if not, which version the settings window shows (should be v0.33.0). Not answered yet.
 
-**Nothing in progress. Waiting to hear** how v0.33.0 looks, and whether the top strip is right in LibreWolf (cannot be tested from here; the strip setting is saved per browser).
+**Nothing in progress. Waiting to hear** how v0.33.0 looks: trembling grains gone, big ones stopping first, bouncing and gusts not overdone.
 
-**Not tested:** wind on claude.ai itself (only that it runs there and the top strip); light mode. `sweepTest()` run on v0.32.0: fine. Frame in a full blizzard 6.1 -> 7.0 ms.
+**If the top is still empty in LibreWolf:** first make sure v0.33.0 is running there. The cause was never found: making the bar see-through (v0.32.0) worked in Chrome only. `cap` was proven in Chrome by colouring the wide `header` red.
+
+**Not tested:** LibreWolf/Gecko at all; wind on claude.ai itself (only that the script runs there, and the top strip); light mode; hills at 200 % depth in gusty storms with v0.33.0 (last good run was just before v0.32.0: hills between ~145 and ~270-315 px). `sweepTest()` was fine on v0.32.0.
+
+**Known in v0.33.0:** a full blizzard frame costs ~7.0 ms (6.1 in v0.31.0, measured on v0.32.0); in steady 160 px/s wind ~10 % of grains cross most of the page (v0.32.0); steady 95 px/s wind: mean depth ~90, hills 55-143 px after 160 s.
 
 ## Handoff, 2026-12-25 (v0.25.0, commit f5e1b36, pushed)
 
