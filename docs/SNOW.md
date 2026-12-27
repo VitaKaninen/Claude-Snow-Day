@@ -1,4 +1,9 @@
-# Snow under the pointer, snowballs and snowmen
+# Snow under the pointer, snowballs, snowmen and trees
+
+- **Trees (`plant`, `stepTrees`, `slip`, `drawTrees`; user's idea, 2026-12-27; `trees` setting, 0 = none).** Only in the free page width beside the message box, never behind it or the text under it. Each bough holds `load` px² of snow, more on the windward side, sags, and lets go above its random `limit`; the fall may take the boughs below along (`due`, `hit`). Fast mouse moves shake it off (`brush`). Boughs under the bottom snow hold nothing.
+  - Fallen clods (`dump`) stay where they land (`settleAt`): through `slide()` they would spread out and leave no pile.
+  - Snow from trees and box is extra: `ground.extra` packs the old snow down evenly by the same amount (tau 240 s), or the depth creeps up.
+  - `drawTrees` keeps a picture per tree and repaints only what moved: drawing them every frame tripled the cost of a calm frame.
 
 - Ball `angle` rises when rolling right (clockwise on canvas): the outline samples `a - angle` and the grain is drawn rotated with it.
 - Resting balls are drawn before the drift, so the pile overlaps their foot.

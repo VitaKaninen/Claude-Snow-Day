@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Soak film</title><style>:root{color-scheme:dark}body{margin:8px;background:#1b1b1a;color:#e8e5df;font:12px sans-serif}canvas{display:block}</style><canvas id="c"></canvas><script>
+// soak-film.html?f=a.json,b.json&every=30 : one column per file from soak.js, one row per `every` minutes; bottom snow with the box's snow above it
+(async () => {
+  const q = new URLSearchParams(location.search), films = await Promise.all(q.get('f').split(',').map((f) => fetch('/film/' + f).then((r) => r.json()))), every = +(q.get('every') || 30);
+  const rows = Math.max(...films.map((f) => Math.floor(f[f.length - 1].m / every) + 1)), W = innerWidth - 24, cw = W / films.length, tall = +(q.get('tall') || 95), c = document.getElementById('c'), g = c.getContext('2d');
+  c.width = W; c.height = rows * tall;
+  films.forEach((film, x) => { for (const p of film) if (p.m % every === 0) {
+    const y = (p.m / every + 1) * tall - 6, k = (cw - 10) / p.g.length, X = x * cw, box = (p.g.length - p.d.length) / 2;
+    g.fillStyle = '#e9e9e8'; p.g.forEach((v, i) => g.fillRect(X + i * k, y - v * k, k + 0.3, v * k));
+    const b = y - 388 * k; g.fillStyle = '#9ab'; p.d.forEach((v, i) => g.fillRect(X + (box + i) * k, b - v * k, k + 0.3, v * k)); g.fillStyle = '#444'; g.fillRect(X + box * k, b, p.d.length * k, 3);
+    g.fillStyle = '#fa0'; g.fillText(p.m + ' min', X + 4, y - tall + 18);
+  } });
+})();
+</script>

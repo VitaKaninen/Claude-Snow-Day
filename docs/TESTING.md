@@ -1,5 +1,7 @@
 # Testing and comparing with the original
 
+- **Hours of blizzard:** `node test/soak.js test/film/NAME.json HOURS DEPTH% '{"pref or CFG":value}' [script]` runs the script without a browser or drawing, ~20x real time, one core each; start several at once (it is random: compare 3+). `node test/soak-table.js FILES` prints means per half hour; preview page `/soak-film.html?f=a.json,b.json&every=20` draws the shapes side by side (restart the preview after changing `serve.py`).
+
 - **Faking the date does not control the native snow:** with `Date` set to July 2027 after load and `/new` remounted, it stayed on (a check made once at load is not excluded). The date table in its code picks greetings.
 - **To compare with the original:** in the page, wrap `performance.now` and `requestAnimationFrame` with an added offset to fast-forward (both versions catch up in one frame), dispatch synthetic pointer + mouse moves on `main`, and copy the canvases (scaled up) into a filmstrip canvas, then screenshot. Reload per version. After a jump of ~2700 s the original stalls for a few seconds and its blizzard ignores pointer moves: rig artefacts. Setting `data-mode` by hand switches our palette but not the original's.
 - **The user runs Dark Reader in Chrome:** claude.ai looks dark even in its light theme. For a true light page add `<meta name="darkreader-lock">` to the test tab's head; canvas pixels are not affected either way.

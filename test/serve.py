@@ -18,6 +18,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(ROOT, 'Claude-Snow-Day.user.js'), 'rb') as f: kind, body = 'text/javascript', f.read()
         elif path in ('/sweep.js', '/wind.js', '/stir.js', '/snowman.js'):
             with open(os.path.join(ROOT, 'test', path[1:]), 'rb') as f: kind, body = 'text/javascript', f.read()
+        elif path == '/soak-film.html':
+            with open(os.path.join(ROOT, 'test', path[1:]), 'rb') as f: kind, body = 'text/html', f.read()
+        elif path.startswith('/film/') and os.path.isfile(os.path.join(ROOT, 'test', 'film', os.path.basename(path))):
+            with open(os.path.join(ROOT, 'test', 'film', os.path.basename(path)), 'rb') as f: kind, body = 'application/json', f.read()
         else: self.send_error(404); return
         self.send_response(200); self.send_header('Content-Type', kind + '; charset=utf-8'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass
