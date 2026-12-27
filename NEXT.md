@@ -20,9 +20,9 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 10. Bottom snow that acts like real snow (v0.21.0 to v0.25.0, all on 2026-12-25). Rules and reasons: `CLAUDE.md`, "Bottom snow acts like real snow".
 
-11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. v0.31.0: skidding is wind push against weight, so sizes sort themselves; gusts along the surface. Tune: `HEFT`, `RUB`, `LAG`, `grip`, `puff`, wear speed (2.6 in `pile`), bump in `loft`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
+11. Wind on the bottom snow (v0.26.0, 2026-12-27). User: snow must come off the leading edges and tops, highest fastest, become airborne, settle behind each hill, fly farther in harder wind; lying snow is anchored and never slides. Done, tested only on the local page. v0.27.0: flat flight paths, hugging only the leading edge, long carry past the peak. v0.28.0: big flakes settle first, shorter flights, no wrapping at the page edges. v0.29.0: blown snow moves and falls exactly like the background flakes, dry snow slides up leading edges only and sticks elsewhere. v0.30.0: no more climbing; a wind-sized bump, normal fall, skitter on landing (user: 'getting really close'). Not changed: wind on the message box's snow (`scour`), which still smooths its surface. Waiting to hear how it looks. v0.31.0: skidding is wind push against weight, so sizes sort themselves; gusts along the surface. v0.32.0: real airflow model instead of painted gusts, no bump at pick-up, grains hop and fly off crests; claude.ai's top bar no longer hides the snow when the strip setting is small. Tune: `CFG.swirl` (gusts), `CFG.hop` (bounce), `CFG.wear`, `CFG.lumps`, `CFG.airDrag`/`airShelter`, `HEFT`, `RUB`, `LAG`, hill spacing (115 px in `cap`), `MAX_GRAINS`.
 
-## Handoff, 2026-12-27 (v0.31.0, pushed)
+## Handoff, 2026-12-27 (v0.32.0, pushed)
 
 **The user's words, by round (all about wind on the bottom snow):**
 - Snow leaves the leading edges and tops, highest fastest, flies, settles behind each hill, farther in harder wind; lying snow is anchored, never slides (v0.26.0).
@@ -31,14 +31,15 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 - No floating when the wind stops; same wind and falling speed as the background flakes; background snow is wet and sticks, blown snow is dry (v0.29.0).
 - "Getting really close": rise proportional to the wind; a small bump, normal gravity, then it skitters and settles (v0.30.0). This replaced the slide up the leading edge.
 - Skid length follows the wind; heavy grains stop where they must go up and build a new bank, middle ones climb shallow slopes, light ones blow over; snow sticks only once it has stopped for a moment; the wind at the snow should gust so sizes drop in different places (v0.31.0).
+- No bump at pick-up; strong gusts dislodge snow, in isolated spots, sometimes against the wind; the wind itself throws it up (easy to overdo, so a real model); least wind in valleys, most on peaks; snow bounces up the leading edge, is tossed over the peak on the same line, rolls a bit and stops (v0.32.0).
 
 **Done:** all of it. Rules and reasons: `docs/WIND.md`. Tests: `test/wind.js` (`windTest`, `pathTest`, `lullTest`, `riseTest`, `sortTest`, `rough`).
 
 **Last question to the user:** none open.
 
-**Nothing in progress. Waiting to hear** how v0.31.0 looks.
+**Nothing in progress. Waiting to hear** how v0.32.0 looks.
 
-**Not tested:** claude.ai itself; light mode; the pointer tests in `test/sweep.js` since an early v0.26.0 build (pointer code untouched since).
+**Not tested:** wind on claude.ai itself (only that it runs there and the top strip); light mode. `sweepTest()` run on v0.32.0: fine. Frame in a full blizzard 6.1 -> 7.0 ms.
 
 ## Handoff, 2026-12-25 (v0.25.0, commit f5e1b36, pushed)
 

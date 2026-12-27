@@ -114,3 +114,26 @@ window.sortTest = (winds = [45, 70, 95, 140, 200], settle = 20) => winds.map((wi
   }
   return out;
 });
+// airTest(wind): mean wind just above the snow (share of the wind high above) on crests, leading edges, lee sides and in valleys,
+// how often it blows backwards, updraft there, and arrows of the airflow drawn over the page
+window.airTest = (wind = 95, seconds = 30) => {
+  const S = claudeSnowDay, { area, ground } = S.state, w = ground.w, h = ground.h, kind = {};
+  S.prefs.windMin = S.prefs.windMax = S.state.weather.wind = S.state.weather.toWind = wind; step(12);
+  const mean = (i, d) => { let s = 0, n = 0; for (let k = Math.max(0, i - d); k <= Math.min(w - 1, i + d); k++) { s += h[k]; n++; } return s / n; };
+  for (let t = 0; t < seconds * 2; t++) {
+    step(0.5);
+    for (let i = 30; i < w - 30; i += 10) {
+      const slope = (h[i + 12] - h[i - 12]) / 24, out = h[i] - mean(i, 110), name = Math.abs(slope) < 0.15 ? (out > 8 ? 'crest' : out < -8 ? 'valley' : 'level') : slope > 0 ? 'leading' : 'lee';
+      const [x, y] = S.feel(i, h[i] + 18), k = kind[name] ||= { x: [], y: [] }; k.x.push(x / wind); k.y.push(-y / wind);
+    }
+  }
+  const film = document.createElement('canvas'); film.width = innerWidth; film.height = innerHeight;
+  film.style.cssText = 'position:fixed;left:0;top:0;z-index:100001;background:#1a1a1a'; document.body.append(film);
+  const c = film.getContext('2d'); c.fillStyle = '#777'; h.forEach((v, i) => c.fillRect(area.x + i, area.y + area.h - v, 1, v));
+  for (let i = 10; i < w; i += 20) for (let z = h[i] + 10; z < area.h; z += 20) {
+    const [x, y] = S.feel(i, z), a = area.x + i, b = area.y + area.h - z; c.strokeStyle = x * wind < 0 ? '#f66' : '#8cf';
+    c.beginPath(); c.moveTo(a, b); c.lineTo(a + x * 0.16, b + y * 0.16); c.stroke(); c.fillStyle = c.strokeStyle; c.fillRect(a + x * 0.16 - 1, b + y * 0.16 - 1, 2, 2);
+  }
+  const q = (l, f) => +l.sort((a, b) => a - b)[Math.floor(l.length * f)].toFixed(2);
+  return Object.fromEntries(Object.entries(kind).map(([n, k]) => [n, { along: [q(k.x, 0.05), q(k.x, 0.5), q(k.x, 0.95)], backwards: +(k.x.filter((v) => v < 0).length / k.x.length).toFixed(2), up: [q(k.y, 0.5), q(k.y, 0.95)] }]));
+};

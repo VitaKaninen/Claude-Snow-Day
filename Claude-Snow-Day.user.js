@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.31.0
+// @version     0.32.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -24,6 +24,13 @@
     driftSeconds: 360,
     groundSeconds: 1080,
     packing: 0.1,
+    airDrag: 0.1,
+    airShelter: 2,
+    airHold: 1.5,
+    swirl: 2.2,
+    hop: 1.5,
+    wear: 12,
+    lumps: 40,
     gatherAfter: 44,
     gatherSpeed: 600,
     maxMass: 5300,
@@ -600,11 +607,27 @@
 
   function unmount() {
     drop();
+    clearBar(false); bar = null;
     ungreet();
     pushed = null;
     back?.remove(); front?.remove();
     back = front = null;
     flakes = []; crumbs = []; shown = 0;
+  }
+
+  // claude.ai's solid bar across the top hides the snow behind it: see-through while nothing is scrolled under it
+  let bar = null, barIn = [];
+  function findBar() {
+    if (bar?.isConnected) return;
+    bar = [...document.querySelectorAll('header')].find((e) => { const r = e.getBoundingClientRect(); return r.width > area.w * 0.5 && r.y <= area.y + 2 && r.bottom > area.y; }) || null;
+    barIn = [];
+    for (let e = bar?.parentElement; e; e = e.parentElement) barIn.push(e);
+  }
+  function clearBar(on) {
+    if (!bar) return;
+    const see = on && prefs.strip < bar.offsetHeight && !barIn.some((e) => e.scrollTop > 0);
+    if (see === (bar.style.backgroundColor === 'transparent')) return;
+    if (see) bar.style.setProperty('background-color', 'transparent', 'important'); else bar.style.removeProperty('background-color');
   }
 
   // Re-read positions; returns false when there is nothing to draw on
@@ -700,6 +723,105 @@
     air.speed = steady + air.gust * (3 + 0.2 * Math.abs(steady));
   }
 
+  // ---- airflow over the bottom snow: a small 2-D fluid model (after Stam, "Stable Fluids") with the snow as solid ground.
+  // It is worked out for a wind of 100 px/s blowing toward higher s, and scaled and mirrored to the real wind
+  const MESH = 20, UNIT = 100;
+  let flow = null, windX = 0, windY = 0;
+  function makeFlow() {
+    const n = Math.ceil(area.w / MESH), m = Math.ceil(area.h / MESH), F = () => new Float32Array((n + 2) * (m + 2));
+    flow = { n, m, w: area.w, tall: area.h, row: n + 2, u: F().fill(UNIT), v: F(), u2: F(), v2: F(), p: F(), au: F(), av: F(), sum: F(), top: new Float32Array(n + 2), over: new Float32Array(n + 2), eddies: [], next: 0, way: 1 };
+  }
+  // u lives on the left faces of the cells, v on the lower faces; z points up
+  function read(q, row, n, m, a, b) {
+    a = a < 0 ? 0 : a > n ? n : a; b = b < 0 ? 0 : b > m ? m : b;
+    const c = a | 0, d = b | 0, f = a - c, g = b - d, i = d * row + c;
+    return (q[i] * (1 - f) + q[i + 1] * f) * (1 - g) + (q[i + row] * (1 - f) + q[i + row + 1] * f) * g;
+  }
+  function stepFlow(real) {
+    if (!flow || flow.w !== area.w || flow.tall !== area.h) makeFlow();
+    const speed = Math.abs(airflow), dt = Math.min(0.12, real * speed / UNIT);
+    if (speed < 5) return;
+    const way = Math.sign(airflow), { n, m, row, u, v, u2, v2, p, au, av, sum, top, over, eddies } = flow;
+    flow.way = way;
+    const high = (a) => { const i = clamp(a * MESH, 0, area.w - 1); return ground.h[clamp(way > 0 ? i : area.w - 1 - i, 0, ground.w - 1) | 0] / MESH; };
+    for (let c = 0; c <= n; c++) top[c] = high(c);
+    for (let d = 0; d < m; d++) for (let c = 0; c <= n; c++) {
+      const i = d * row + c, l = Math.min(top[c], top[Math.min(n, c + 1)]), h = Math.max(top[c], top[Math.min(n, c + 1)]);
+      au[i] = clamp(d + 1 - top[c], 0, 1);
+      av[i] = d ? clamp((d - l) / (h - l + 0.01), 0, 1) : 0;
+    }
+    for (let c = 0; c <= n; c++) av[m * row + c] = 1;
+    // The air carries its own motion along
+    const k = dt / MESH;
+    for (let d = 0; d < m; d++) for (let c = 0; c <= n; c++) {
+      const i = d * row + c;
+      const x = c - k * u[i], z = d - k * read(v, row, n, m, c - 0.5, d + 0.5);
+      u2[i] = read(u, row, n, m, x, z);
+      const x2 = c - k * read(u, row, n, m, c + 0.5, d - 0.5), z2 = d - k * v[i];
+      v2[i] = read(v, row, n, m, x2, z2);
+    }
+    // Swirls drift past near the snow: at its surface each is a short gust, now and then against the wind
+    flow.next -= dt;
+    if (flow.next <= 0) {
+      flow.next = -Math.log(1 - Math.random()) * 0.6 * 1400 / area.w;
+      const a = rand(0, n), size = rand(1.8, 4.5);
+      eddies.push({ a, b: high(a) + size * rand(0.5, 1.6), size, turn: (Math.random() < 0.6 ? 1 : -1) * rand(120, 260) * CFG.swirl, t: 0 });
+    }
+    for (const e of eddies) {
+      e.t += dt; e.a += k * read(u, row, n, m, e.a, e.b - 0.5); e.b += k * read(v, row, n, m, e.a - 0.5, e.b);
+      const push = e.turn * dt * Math.sin(Math.PI * Math.min(1, e.t)) * 1.6 / e.size, far = e.size * 2.5;
+      for (let d = Math.max(0, Math.floor(e.b - far)); d <= Math.min(m - 1, e.b + far); d++) for (let c = Math.max(1, Math.floor(e.a - far)); c <= Math.min(n - 1, e.a + far); c++) {
+        const i = d * row + c, ux = c - e.a, uz = d + 0.5 - e.b, vx = c + 0.5 - e.a, vz = d - e.b;
+        u2[i] -= push * uz * Math.exp(-(ux * ux + uz * uz) / (e.size * e.size));
+        v2[i] += push * vx * Math.exp(-(vx * vx + vz * vz) / (e.size * e.size));
+      }
+    }
+    flow.eddies = eddies.filter((e) => e.t < 1 && e.a > 0 && e.a < n);
+    // The snow slows the air that touches it; high up the wind keeps blowing
+    const drag = Math.exp(-CFG.airDrag * dt), calm = Math.exp(-CFG.airShelter * dt), hold = 1 - Math.exp(-CFG.airHold * dt);
+    for (let c = 1, line = top[0]; c <= n; c++) { line = Math.max(top[c], line - 0.3); over[c] = line; }
+    over[0] = top[0];
+    for (let d = 0; d < m; d++) for (let c = 0; c <= n; c++) {
+      const i = d * row + c, above = d + 0.5 - top[c];
+      if (d + 1 < over[c]) { u2[i] *= calm; v2[i] *= calm; } else if (above < 1.2) { u2[i] *= drag; v2[i] *= drag; }
+      if (d > over[c] + 0.5) { u2[i] += (UNIT - u2[i]) * hold; v2[i] *= 1 - hold; }
+      if (c === 0) { u2[i] = UNIT * clamp(0.8 + 0.1 * above, 0, 1); v2[i] = 0; }
+      if (!au[i]) u2[i] = 0;
+      if (!av[i]) v2[i] = 0;
+    }
+    for (let c = 0; c <= n; c++) v2[m * row + c] = v2[(m - 1) * row + c];
+    // Pressure makes the air go round the snow instead of into it
+    for (let d = 0; d < m; d++) for (let c = 0; c < n; c++) { const i = d * row + c; sum[i] = (c ? au[i] : 0) + au[i + 1] + av[i] + av[i + row]; }
+    for (let pass = 0; pass < 24; pass++) for (let d = 0; d < m; d++) for (let c = (d + pass) & 1; c < n; c += 2) {
+      const i = d * row + c, q = sum[i];
+      if (q < 0.02) { p[i] = 0; continue; }
+      const out = au[i + 1] * u2[i + 1] - au[i] * u2[i] + av[i + row] * v2[i + row] - av[i] * v2[i];
+      const around = (c ? au[i] * p[i - 1] : 0) + (c < n - 1 ? au[i + 1] * p[i + 1] : 0) + (d ? av[i] * p[i - row] : 0) + (d < m - 1 ? av[i + row] * p[i + row] : 0);
+      p[i] += 1.6 * ((around - out) / q - p[i]);
+    }
+    for (let d = 0; d <= m; d++) for (let c = 0; c <= n; c++) {
+      const i = d * row + c;
+      if (c && d < m && au[i]) u2[i] -= (c < n ? p[i] : 0) - p[i - 1];
+      if (d && c < n && av[i]) v2[i] -= (d < m ? p[i] : 0) - p[i - row];
+      u2[i] = clamp(u2[i], -300, 300); v2[i] = clamp(v2[i], -300, 300);
+    }
+    // Under the surface the last value above it goes on, or readings close to the snow come out too low
+    for (let c = 0; c <= n; c++) {
+      const d = Math.min(m - 1, top[c] | 0), e = Math.min(m - 1, Math.ceil(Math.max(top[c], top[Math.min(n, c + 1)]) + 0.01));
+      for (let k = d - 1; k >= Math.max(0, d - 3); k--) u2[k * row + c] = u2[d * row + c];
+      for (let k = e - 1; k >= Math.max(0, e - 4); k--) if (av[k * row + c] < 0.5) v2[k * row + c] = v2[e * row + c];
+    }
+    flow.u = u2; flow.u2 = u; flow.v = v2; flow.v2 = v;
+  }
+  // Wind at a point, i px from the left and z px above the page's bottom, into windX and windY (down)
+  function feel(i, z) {
+    if (!flow || Math.abs(airflow) < 5) { windX = airflow; windY = 0; return; }
+    const { n, m, row, u, v, way } = flow, a = (way > 0 ? i : area.w - i) / MESH, b = z / MESH, k = Math.abs(airflow) / UNIT;
+    windX = way * k * read(u, row, n, m, a, b - 0.5); windY = -k * read(v, row, n, m, a - 0.5, b);
+  }
+  // The same just above the snow
+  const feelSnow = (i) => feel(i, ground.at(clamp(i, 0, ground.w - 1)) + 18);
+
   // Pointer gusts summed on a coarse grid that the flakes read from
   const CELL = 40;
   let airX = new Float32Array(0), airY = airX, airW = 0;
@@ -742,16 +864,19 @@
     const windy = gusts.length > 0, lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     if (windy) blow(push);
     airflow = wind; sinking = { slow, faster, lift };
+    stepFlow(dt);
+    const rows = flow?.tall === area.h && Math.abs(wind) >= 5;
     for (const f of flakes) {
-      let gx = 0, gy = 0;
+      let gx = 0, gy = 0, side = wind;
+      if (rows && f.y > 0) { feel(f.x, area.h - f.y); side = windX; gy = windY; }
       if (windy) {
         const u = f.x / CELL, v = f.y / CELL + 1, c = u | 0, r = v | 0, fu = u - c, fv = v - r, i = r * airW + c;
         const a = (1 - fu) * (1 - fv), b = fu * (1 - fv), d = (1 - fu) * fv, e = fu * fv;
         gx = airX[i] * a + airX[i + 1] * b + airX[i + airW] * d + airX[i + airW + 1] * e;
-        gy = airY[i] * a + airY[i + 1] * b + airY[i + airW] * d + airY[i + airW + 1] * e;
+        gy += airY[i] * a + airY[i + 1] * b + airY[i + airW] * d + airY[i + airW + 1] * e;
       }
       const follow = Math.min(1, (3.5 + f.near * 2.5) * dt);
-      f.vx += (gx + wind * (0.6 + f.near) - f.vx) * follow;
+      f.vx += (gx + side * (0.6 + f.near) - f.vx) * follow;
       f.vy += (gy + lift - f.vy) * follow;
       f.x += f.vx * dt;
       const blown = wind * (0.6 + f.near);
@@ -866,18 +991,15 @@
     for (let c = 0; c < n; c++) wait[c] += mass / STEP * part[c] / sum;
     ground.owed -= mass;
   }
-  // Wind right at the snow: gusts and lulls, ~200 px wide, that sweep downwind faster than any grain; 1 on average
-  let swept = 0;
-  const puff = (i) => 0.3 + 1.4 * ease(0.2, 0.8, 0.65 * noise((i - swept) / 200, 71) + 0.35 * noise(clock / 1.3, 72));
   function pile(dt) {
-    surface(dt); swept += airflow * 1.6 * dt;
+    surface(dt);
     const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
     snowfall(dt);
     lee = null;
     ground.aloft = (ground.owed || 0) + waiting().reduce((a, b) => a + b, 0) * STEP + crumbs.reduce((a, p) => a + (p.low ? p.m : 0), 0);
     if (force <= 0 || ground.peak() < 6) return;
     const { h, w } = ground, n = waiting().length, goal = goals().ground, { room } = goals();
-    const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), open = new Float64Array(n), raw = new Float64Array(n), rate = new Float64Array(n);
+    const cell = new Float64Array(n), cap = new Float64Array(n), low = new Float64Array(n), near = new Float64Array(n), raw = new Float64Array(n), rate = new Float64Array(n);
     let mass = 0, want = 0, most = 0;
     for (let i = 0; i < w; i++) { mass += h[i]; want += goal[i]; most = Math.max(most, goal[i]); }
     mass += ground.aloft;
@@ -890,22 +1012,23 @@
       cap[c] = Math.min(bed + (limit - bed) * (0.04 + 0.96 * ease(0.15, 0.85, placed(a / 115, 31, 240))), room[a]);
       low[c] = Math.max(3, bed * (0.55 + 0.7 * placed(a / 170, 57, 300)));
     }
-    for (let k = 0, top = 0; k < n; k++) { const c = way > 0 ? k : n - 1 - k; top = Math.max(cell[c], top - steep * 0.55 * STEP); open[c] = 1 - ease(0.5, 7, top - cell[c]); }
+    // How hard it blows there, 1 = the wind high above
+    for (let c = 0; c < n; c++) { feelSnow(c * STEP); near[c] = Math.hypot(windX, windY) / speed; }
     ground.rich = mass > want * 1.02;
     if (ground.rich) ground.owed = 0;
-    lee = { open, cap, way, steep };
-    // Wear: the higher the faster, most on the side facing the wind and on what sticks out, none in shelter
+    lee = { cap, way, steep };
+    // Wear: the higher the faster, most on the side facing the wind and on what sticks out, and only where it blows
     const at = (c) => cell[clamp(c, 0, n - 1)];
     let total = 0;
     for (let c = 0; c < n; c++) {
       const tall = clamp((cell[c] - low[c]) / Math.max(20, cap[c] - low[c]), 0, 1.5), face = way * (at(c + 3) - at(c - 3)) / (6 * STEP);
       const out = cell[c] - (at(c - 10) + at(c + 10)) / 2;
-      raw[c] = Math.min(3.5, 2.6 * force * puff(c * STEP) ** 2 * open[c] * tall ** 2 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out)));
+      raw[c] = Math.min(3.5, CFG.wear * force * near[c] ** 2 * tall ** 3 * (0.3 + 1.2 * ease(0, 0.6, face) + ease(0, 30, out)));
     }
-    for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * open[c] * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
+    for (let c = 0; c < n; c++) { for (let k = -2; k <= 2; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 5; rate[c] += 0.12 * force * Math.min(1, near[c]) * Math.max(0, cell[c] - (at(c - 5) + at(c + 5)) / 2); total += rate[c] * STEP; }
     // Every bit taken off flies: heavier grains, then less wear, when the air is full
     const grains = crumbs.reduce((k, p) => k + (p.ride !== undefined ? 1 : 0), 0), free = Math.min(MAX_GRAINS - grains, CFG.maxCrumbs - crumbs.length);
-    const size = clamp(total / 160, 12, 110), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
+    const size = clamp(total / CFG.lumps, 12, 260), k = dt * clamp(free / 60, 0, 1), took = new Float64Array(n);
     let sum = 0;
     // Sharp edges wear against the local mean; comparing with single columns copies every kink into a row of teeth
     const upTo = new Float64Array(w + 1);
@@ -914,7 +1037,7 @@
       const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, d = Math.min(n - 1, c + 1);
       const l = Math.max(0, i - 6), r = Math.min(w, i + 7), out = h[i] - (upTo[r] - upTo[l]) / (r - l), edge = Math.max(0, out - 0.15 - Math.abs(i - (l + r - 1) / 2));
       // No wear inside a pit, or it digs itself into a slit
-      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.8 * force * mix(open[c], open[d], u - c), h[i] * 4, 4) * k * (1 - ease(0.2, 2, -out));
+      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.8 * force * Math.min(1, near[c]), h[i] * 4, 4) * k * (1 - ease(0.2, 2, -out));
       if (by > 0) { const got = ground.lift(i, by); took[Math.min(n - 1, i / STEP | 0)] += got; sum += got; }
     }
     ground.loft = (ground.loft || 0) + sum;
@@ -928,26 +1051,33 @@
   // Blown snow moves like the flakes in the background: same wind, same falling speed, bigger is faster down
   const bulk = (p) => Math.sqrt(clamp((p.r - 0.9) / 2.6, 0, 1));
   function waft(p, dt) {
+    feel(p.x - area.x, Math.max(floorY() - p.y, ground.at(clamp(p.x - area.x, 0, ground.w - 1)) + 18));
     const big = bulk(p), follow = Math.min(1, (3.5 + big * 2.5) * dt);
-    p.vx += (airflow * (1.15 - 0.3 * big + p.ride) - p.vx) * follow;
-    p.vy += (sinking.slow + sinking.faster * big + sinking.lift - p.vy) * follow;
+    p.vx += (windX * (1.15 - 0.3 * big + p.ride) - p.vx) * follow;
+    p.vy += (sinking.slow + sinking.faster * big + sinking.lift + windY - p.vy) * follow;
   }
-  // The bump that picks a grain up: nothing in wind that barely moves snow, more the harder it blows
-  const bump = (wind = airflow) => clamp((Math.abs(wind) - 30) / 65, 0, 1.6);
+  // How hard lumps are thrown off the message box
+  const bump = () => clamp((Math.abs(airflow) - 30) / 65, 0, 1.6);
   // Weight against wind: pull of a slope, rubbing on level snow, how much less wind a big grain catches than a small one
   const HEFT = 280, RUB = 0.15, LAG = 4.4;
   function loft(i, m) {
-    // On a side facing the wind the bump points up along the slope, and only grains light enough to be blown up it come off
-    const way = Math.sign(airflow), wind = airflow * puff(i), up = clamp((ground.at(clamp(i + way * 12, 0, ground.w - 1)) - ground.at(clamp(i - way * 12, 0, ground.w - 1))) / 24, 0, 1);
-    const most = clamp((4 * Math.abs(wind) / (HEFT * (up + RUB)) - 1) / LAG, 0.05, 1);
-    const p = { x: area.x + i, y: floorY() - ground.at(i) - 1, vx: airflow * rand(0.2, 0.5), vy: 0, m, r: 0.9 + 2.6 * (most * Math.random()) ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true };
-    p.vy = -bump(wind) * (1 - 0.75 * bulk(p)) * (rand(45, 200) + 70 * up);
-    crumbs.push(p);
+    // Only grains light enough to be blown up the slope come off; the wind sets them moving along the snow
+    feelSnow(i);
+    const slope = tilt(i), wind = Math.abs(windX), up = Math.max(0, slope * Math.sign(windX));
+    const most = clamp((4 * wind / (HEFT * (up + RUB)) - 1) / LAG, 0.05, 1);
+    crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - 1, vx: 0, vy: 0, vt: windX * 0.5, on: true, m, r: 0.9 + 2.6 * (most * Math.random()) ** 2, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true });
   }
-  // A grain falls like any flake; nothing holds it up
+  // Slope of the snow, rising to the right = plus
+  const tilt = (i) => (ground.at(clamp(i + 8, 0, ground.w - 1)) - ground.at(clamp(i - 8, 0, ground.w - 1))) / 16;
+  // Velocity from its parts along the snow and away from it
+  function steer(p, slope, along, away) {
+    const q = 1 / Math.hypot(1, slope);
+    p.vt = along; p.vx = (along - away * slope) * q; p.vy = -(along * slope + away) * q;
+  }
+  // A grain in the air goes with the wind there and falls like any flake
   function fly(p, dt) {
+    if (p.on) return skitter(p, dt);
     const was = p.x;
-    if (p.skid) return skitter(p, dt);
     waft(p, dt);
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (!ground.has(p.x - area.x)) return leave(p);
@@ -962,34 +1092,41 @@
     if (!ground.rich) ground.owed = (ground.owed || 0) + p.m;
     return false;
   }
-  // Dry snow bounces a little where it lands, then skids
+  // Dry snow bounces where it lands, higher the faster it goes; a slow grain stays down and skids
   function touchDown(p) {
-    p.low = true; p.y = groundTop(p.x) - 1;
-    p.vx *= rand(0.65, 0.95); p.vy *= -rand(0, 0.5);
-    p.skid = p.vy > -9;
+    p.low = true; p.y = groundTop(p.x) - 1; p.still = undefined;
+    const slope = tilt(p.x - area.x), q = 1 / Math.hypot(1, slope);
+    const along = (p.vx - p.vy * slope) * q * rand(0.7, 0.95), hit = Math.max(0, (p.vx * slope + p.vy) * q);
+    const away = hit * rand(0.2, 0.6) + Math.abs(along) * CFG.hop * rand(0, 0.4) * (1 + 0.6 * bulk(p));
+    p.on = away < 5;
+    steer(p, slope, along, p.on ? 0 : away);
     return true;
   }
   // Along the surface the wind pushes a grain, its weight holds it back: big ones stop at the foot of a slope, small ones
   // go over the top. It sticks once it has lain still for a moment
   function skitter(p, dt) {
-    const c = clamp((p.x - area.x) / STEP | 0, 0, waiting().length - 1), was = p.x, top = groundTop(was);
-    const open = !lee ? 0 : ground.at(was - area.x) > lee.cap[c] ? 1 : lee.open[c] || 0;
-    const catching = 4 / (1 + LAG * bulk(p)), wind = airflow * open * puff(was - area.x);
-    const slope = (groundTop(was - 8) - groundTop(was + 8)) / 16, push = catching * (wind - p.vx) - HEFT * slope;
+    const i = p.x - area.x, was = p.x, top = groundTop(was), big = bulk(p), slope = tilt(i), q = 1 / Math.hypot(1, slope);
+    feelSnow(i);
+    const catching = 4 / (1 + LAG * big), wind = (windX - windY * slope) * q, pull = p.vt * slope < 0 ? clamp(slope, -0.7 * RUB, 0.7 * RUB) : slope, push = catching * (wind - p.vt) - HEFT * pull;
     if (p.still !== undefined) {
       p.still += dt; p.y = top - 1;
       if (wind * push <= 0 || Math.abs(push) < HEFT * p.grip) return p.still < 0.4 || rest(p);
       p.still = undefined;
     }
-    const v = p.vx + push * dt, rub = HEFT * RUB * dt;
-    p.vx = Math.abs(v) <= rub ? 0 : v - Math.sign(v) * rub;
-    // Now and then it catches on the surface; only a strong enough push frees it again
-    if (Math.abs(p.vx) < 6 || Math.random() < Math.abs(p.vx) * dt / 60) { p.vx = 0; p.still = 0; p.grip = RUB - 0.3 * Math.log(1 - Math.random()); return true; }
-    p.x += p.vx * dt;
+    const v = p.vt + push * dt, rub = HEFT * RUB * dt, went = Math.abs(p.vt) * dt;
+    const along = Math.abs(v) <= rub ? 0 : v - Math.sign(v) * rub;
+    // Now and then it catches on the surface, mostly where a drift is growing; only a strong enough push frees it again
+    const lack = lee ? ease(-15, 50, lee.cap[clamp(i / STEP | 0, 0, lee.cap.length - 1)] - ground.at(i)) : 1;
+    if (Math.abs(along) < 6 || Math.random() < went / 90 * (0.2 + 2.3 * lack)) { p.vt = 0; p.still = 0; p.grip = RUB - (0.1 + 0.35 * lack) * Math.log(1 - Math.random()); return true; }
+    // Bumps in the snow make it hop; over a crest it flies on the way it was going
+    const bend = (ground.at(clamp(i - 16, 0, ground.w - 1)) + ground.at(clamp(i + 16, 0, ground.w - 1)) - 2 * ground.at(i)) / 256;
+    const heavy = (sinking.slow + sinking.faster * big) * (3.5 + big * 2.5), hop = Math.random() < went / 12;
+    steer(p, slope, along, hop ? Math.abs(along) * CFG.hop * rand(0.15, 0.7) * (1 + 0.6 * big) : 0);
+    p.x += p.vx * dt; p.y += p.vy * dt;
     if (!ground.has(p.x - area.x)) return leave(p);
     const drop = groundTop(p.x) - top;
     if (drop < -16) { p.x = was; return rest(p); }
-    if (drop > 1.2) { p.skid = false; p.vy = 0; } else p.y = groundTop(p.x) - 1;
+    if (hop || drop > 8 || -bend * along * along > heavy) { p.on = false; p.y = Math.min(p.y, groundTop(p.x) - 1); } else p.y = groundTop(p.x) - 1;
     return true;
   }
   // A landing grain rolls down a steep place; the snow lying there does not move
@@ -1574,7 +1711,7 @@
     if (gap < (busy ? 12 : 30)) return;
     last = now;
     if (!measure()) { check(); return; }
-    greet(false);
+    greet(false); clearBar(true);
     const dt = Math.min(0.05, gap / 1000), slow = Math.min(7200, gap / 1000);
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
@@ -1605,7 +1742,7 @@
       if (!running) { running = true; asleep = false; last = performance.now(); requestAnimationFrame(frame); }
     } else if (running || back) { running = false; unmount(); }
     if (panel && !here) toggleSettings();
-    if (running && area.w) findRoom();
+    if (running && area.w) { findRoom(); findBar(); }
     if (!running && usable) { const r = (card.closest('main') || document.body).getBoundingClientRect(); Object.assign(area, { x: r.x, y: r.y, w: r.width, h: Math.min(r.height, innerHeight - r.y) }); }
     placeButton(usable && !native);
   }
@@ -1667,5 +1804,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, clock, drift, ground, balls, crumbs, flakes, box, area, held }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();
