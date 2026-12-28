@@ -24,13 +24,17 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## v0.46.0, 2026-12-28
+## Handoff, 2026-12-28 (v0.46.0, commit ba5eb35, pushed): start here
 
 **User:** the start should build up slowly, driven by the snowfall, melting at first, box and branches together, ground last, then the blizzard as before; snow must act like chunks of dirt, not waves (sent three pictures of smooth peaks beside a big ball); dropped balls and falling clods stay as ragged lumps, falling snow smooths the gaps, small blown grains collapse, big ones leave bumps.
 **Done:** all of it; rules in `docs/SNOW.md` (first two points) and `docs/WIND.md`. Local page only. 2 h blizzards: hills last, no added CPU time in the script (drawing not timed).
 **Not tested:** claude.ai itself, LibreWolf, light mode, the small pines during the thaw.
 **Waiting to hear** how it looks. Tune: steps in `seasonAt`, heaps in `thaw`, `CFG.pour`, lump width in `lay`, speed of smoothing in `sift`.
-The older question about new default settings is still unanswered.
+**Told the user, no answer yet:** the rounded humps on the message box are its own drift shape (`driftGoal`, `boxGoal`) and were left alone; offered to roughen them if they also look like waves.
+**Older question, still unanswered:** which default settings to change, and to what (details in the v0.41.0 handoff below).
+**Nothing in progress. Next step:** the user's verdict on v0.46.0 on claude.ai.
+**Added unasked:** a light breeze on the early flakes (`breeze` in `stepFlakes`).
+**Left behind:** `.claude-temp/old.js` = v0.45.0, for `/new?step&old`; can be deleted.
 
 ## Handoff, 2026-12-28 (v0.41.0, commit db5f306, pushed)
 
