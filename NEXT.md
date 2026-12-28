@@ -24,16 +24,13 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## In progress, 2026-12-28: snowballs when sweeping (nothing changed yet)
+## Handoff, 2026-12-28 (v0.54.0, pushed)
 
-**User:** wants to change how snowballs work when moving the mouse; asked for a test first: fresh page, "Add 10 minutes", push across the box's surface, watch the snow behind the cursor.
-**Seen on the local page (v0.53.0, 300 px/s, pointer at 0.6 of the depth):** the ball leaves a trench ~1 px deep in snow of 6 px; the snow it does not keep then pops up behind it, out of nothing, 30-148 px back, in 1 frame, mean 5.6 px high, on nearly every frame; tallest point 10 -> 17 px. Cause: `shovel(.., behind)`, `c = x - way * (radius + rand(6, 130))`.
-**The user's design (2026-12-28):**
-- Pointer low in deep snow: no ball, a bulldozer. Clear behind the pointer down to its level, slightly irregular; snow bunches up in front like dirt, and as the pile gets higher the moved area reaches further ahead, until one large pile slides along the box and falls off the far end.
-- Pointer across the top: a ball that rides on the surface, follows its shape, can be pushed up a hill and rolls down the other side. It picks up exactly what is removed behind it: a layer 1/5 of its radius deep. Tiny when small, much when big.
-- Worked out: ball area = its loose snow, so the radius grows 1/(10 pi) = ~3.2 px per 100 px rolled at any size, if the snow is at least r/5 deep.
-**Proposed to the user, no answer yet:** pointer in the top third of the snow (or just above it) = ball, lower = bulldozer; the choice holds until the stroke ends; the same at the bottom of the page.
-**Next step:** build it once the user says yes.
+**User's design:** low in the snow = bulldozer (clear behind, heap ahead that grows, slides and falls off the end), across the top = a ball that rides the surface and takes r/5 of it; also at the bottom of the page; balls must not run away when the hand wants to pick them up.
+**Done:** all of it. Rules and reasons: `docs/SNOW.md` (`push`). Test: `test/push.js`. Pointer move with a full-width heap at the bottom: ~0.6 ms.
+**Not tested:** claude.ai itself, LibreWolf, light mode, a real hand (only scripted strokes).
+**Tune:** 2/3 and 14 in `startPush`; `REAR`, `FACE`, `rough` in `doze`; `contact`; r/5 and slope 0.35 in `touchLayer`.
+**Nothing in progress. Next step:** the user's verdict on v0.54.0.
 
 ## Handoff, 2026-12-28 (v0.53.0, pushed): start here
 

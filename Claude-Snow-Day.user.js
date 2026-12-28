@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.53.0
+// @version     0.54.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -35,7 +35,6 @@
     hop: 1.5,
     wear: 12,
     grains: 120,
-    gatherAfter: 44,
     gatherSpeed: 600,
     maxBalls: 12,
     maxCrumbs: 600,
@@ -276,7 +275,7 @@
     return room;
   }
   function clearControls(dt) {
-    if (!controls.length) return;
+    if (!controls.length || (push?.kind === 'dozer' && push.layer === ground)) return;
     const k = 1 - Math.exp(-dt / 0.4), { room } = goals();
     for (let i = 0; i < ground.w; i++) { const over = ground.h[i] - room[i]; if (over > 0) { ground.h[i] -= over * k; } }
   }
@@ -516,7 +515,7 @@
   const mouse = { x: -1e4, y: -1e4, at: -1e4, speed: 0, seen: false };
   let drift = new Layer(1, 1), ground = new Layer(1, 5);
   let controls = [], flakes = [], crumbs = [], balls = [];
-  let pushed = null, pushWay = 1, gathered = 0;
+  let pushed = null, push = null;
   let held = null, running = false, last = 0, clock = 0, shown = 0, lastInput = performance.now(), lastBusy = 0, lastLayout = 0;
 
   // Canvas pixels per page pixel. LibreWolf's fingerprinting protection always claims 2; its coarse clock gives it away
@@ -2108,20 +2107,19 @@
     s.length += Math.hypot(dx, dy);
     s.fast = Math.hypot(s.vx, s.vy) > prefs.throwSpeed;
   }
-  // Lying snow: packed from above, pushed along by slow level moves, thrown by fast ones; all of it lands again
+  // Lying snow: packed from above, thrown by fast moves, pushed along by a held ball; all of it lands again
   function plow(layer, x0, y0, x1, y1, radius) {
-    const boxed = layer === drift, ox = boxed ? box.x : area.x, base = boxed ? box.y : floorY(), rolling = boxed && !!pushed;
-    const strong = stroke.fast && !rolling, { out, packed } = layer.plow(x0 - ox, base - y0, x1 - ox, base - y1, strong ? Math.max(28, radius) : radius,
-      stroke.kind === 'up' && strong && stroke.length > 30 ? 1 : 0, stroke.kind === 'side' && stroke.length > 14 ? 1 : 0, strong || rolling);
+    const boxed = layer === drift, ox = boxed ? box.x : area.x, base = boxed ? box.y : floorY(), strong = stroke.fast, side = stroke.kind === 'side';
+    if (side && !strong && !held) return;
+    const { out, packed } = layer.plow(x0 - ox, base - y0, x1 - ox, base - y1, strong ? Math.max(28, radius) : radius,
+      stroke.kind === 'up' && strong && stroke.length > 30 ? 1 : 0, side && stroke.length > 14 ? 1 : 0, strong);
     if (!out.size) return;
     const cols = [...out.keys()], vx = clamp((mouse.vx || 0) * 0.6, -650, 650), vy = clamp((mouse.vy || 0) * 0.8, -800, 0);
     let left = layer.spare || 0;
     for (const v of out.values()) left += v;
     const all = left;
     layer.spare = 0;
-    // Still owed to the ball it is rolling up
-    if (left <= 0) { layer.spare = left; return; }
-    if (!strong) { shovel(layer, x1 - ox, rolling ? pushWay : Math.sign(stroke.vx), left, radius, rolling); return; }
+    if (!strong) { shovel(layer, x1 - ox, Math.sign(stroke.vx), left, radius); return; }
     const wide = stroke.kind === 'up' ? 130 : 40;
     const send = (m, slow) => {
       const i = cols[Math.random() * cols.length | 0], push = rand(0.55, 1.1) * slow;
@@ -2137,69 +2135,148 @@
     // Too little for a lump waits for the next move; too much for the air stays where it was
     if (left > 8) for (const [i, v] of out) layer.h[i] += v * left / all; else layer.spare = left;
   }
-  // A slow push piles the snow up in front like a shovel; what gets too high spills back over. Behind a rolling ball all of it stays behind
-  function shovel(layer, x, way, mass, radius, behind) {
+  // A held ball piles the snow up in front; what gets too high spills back over
+  function shovel(layer, x, way, mass, radius) {
     for (let left = mass; left > 0;) {
       const part = left < 40 ? left : Math.min(left, rand(40, 420));
       left -= part;
-      let c = behind ? x - way * (radius + rand(6, 130)) : x + way * (radius + rand(6, 30));
-      if (layer === drift && !drift.has(c) && !behind) {
+      let c = x + way * (radius + rand(6, 30));
+      if (layer === drift && !drift.has(c)) {
         // Over the end of the box
         const p = piece(c < 0 ? box.x - rand(2, 8) : box.x + box.w + rand(2, 8), box.y - rand(0, 10), way * rand(15, 70), 0, part);
         p.own = true; crumbs.push(p);
         continue;
       }
       c = clamp(c, 0, layer.w - 1);
-      if (!behind && layer.at(c) > layer.mean(x, 110) + 22) c = x - way * (radius + rand(4, 40));
+      if (layer.at(c) > layer.mean(x, 110) + 22) c = x - way * (radius + rand(4, 40));
       c = clamp(c, 0, layer.w - 1);
       if (layer === drift) lay(drift, c, part); else settleAt(c, part);
     }
   }
 
+  // A slow level stroke is one thing from start to end (`push`): across the top of the snow it rolls a ball, lower down it is a bulldozer
   function sweep(x0, y0, x1, y1) {
     if (gripped) return;
     if (held) {
+      push = null;
       for (const layer of [drift, ground]) plow(layer, x0, y0, x1, y1, Math.max(20, held.r));
       return;
     }
-    const dx = x1 - x0, dy = y1 - y0, way = Math.sign(dx);
-    if (pushed && !stillPushing()) pushed = null;
-    if (!pushed && Math.abs(dx) > Math.abs(dy)) {
-      const next = balls.find((b) => {
-        const gap = (b.x - x0) * way;
-        return !b.on && !carries(b) && b.rest && y1 > b.y - b.r && y1 < b.y + b.r + 20 && gap > 0 && gap < b.r + 3 + Math.abs(dx);
-      });
-      if (next) { pushed = next; pushWay = way; }
+    const s = stroke;
+    if (push && (s.vx * push.way < -40 || (push.kind === 'dozer' && (s.fast || (s.kind === 'down' && s.length > 30) || !inSnow(push.layer, x1, y1, push.way))))) endPush();
+    // A ball ahead at the pointer's height: the hand is after it, and the heap would roll it away
+    if (push?.kind === 'dozer' && balls.some((b) => !b.on && Math.abs(y1 - b.y) < b.r + 6 && (b.x - x1) * push.way > 0 && (b.x - x1) * push.way < b.r + 140)) { const { way } = push; endPush(); push = { kind: 'ball', way }; }
+    if (s.kind === 'side' && s.length > 8) startRolling(x0, x1, y1, Math.sign(s.vx));
+    if (!push && s.kind === 'side' && s.length > 14 && !s.fast) startPush(x1, y1, Math.sign(s.vx));
+    if (!push) for (const layer of [drift, ground]) plow(layer, x0, y0, x1, y1, 20);
+    else if (push.kind === 'dozer') doze(x1, y1);
+  }
+  const placeOf = (layer) => (layer === drift ? [box.x, box.y] : [area.x, floorY()]);
+  function inSnow(layer, x, y, way) {
+    const [ox, base] = placeOf(layer), col = x - ox, z = base - y;
+    return col > -12 && col < layer.w + 12 && z > (layer === drift ? -9 : -30) && z < layer.near(col + way * 20, 24) + 14;
+  }
+  function startPush(x, y, way) {
+    // Near a ball the hand is after the ball
+    if (balls.some((b) => Math.abs(y - b.y) < b.r + 14 && (b.x - x) * way > -b.r - 12 && (b.x - x) * way < b.r + (y > b.y - b.r ? 140 : 60))) return;
+    for (const layer of [drift, ground]) {
+      const [ox, base] = placeOf(layer), col = x - ox, z = base - y, deep = layer.mean(clamp(col + way * 12, 0, layer.w - 1), 14);
+      if (!layer.has(col) || deep < 1.5 || z > deep + 14 || z < (layer === drift ? -8 : -30)) continue;
+      if (z < deep * 2 / 3) { const near = way > 0 ? 0 : layer.w - 1; push = { kind: 'dozer', layer, way, x: Math.abs(col - near) < 60 ? near - way * LEAD : col, seed: rand(0, 99) }; return; }
+      if (mouse.speed > CFG.gatherSpeed) return;
+      // The first clump: what a thin scrape gives
+      let got = 0;
+      for (let i = Math.max(0, col - 8 | 0); i <= Math.min(layer.w - 1, col + 8); i++) got += layer.lift(i, 1.7 * rand(0.7, 1.3));
+      if (got < 10) { layer.spare = (layer.spare || 0) + got; return; }
+      const b = newBall(x, 0, got * PACKED);
+      b.y = base - bedUnder(layer, col, b.r) - b.r; b.vx = way * mouse.speed; b.rest = true;
+      layer.hot = performance.now();
+      pushed = b; push = { kind: 'ball', layer, way, made: b };
+      return;
     }
-    for (const layer of [drift, ground]) plow(layer, x0, y0, x1, y1, 20);
-    gather(x1, y1, dx, dy, way);
   }
-
+  // How far short of a ball's centre the pointer gets before it pushes; past the centre of a small one, or it could not be picked up
+  const contact = (b) => (push?.made === b ? 0.3 * b.r : Math.min(0.15 * b.r, b.r - 14));
+  function startRolling(x0, x1, y, way) {
+    // A hand that slow is taking aim, not pushing
+    if (pushed || push?.kind === 'dozer' || mouse.speed < 60) return;
+    const b = balls.find((o) => o !== push?.left && !o.on && !carries(o) && o.rest && y > o.y - o.r - 4 && y < o.y + o.r + 12 && (o.x - x0) * way > contact(o) - 10 && (o.x - x1) * way < contact(o));
+    if (b) { pushed = b; push = { kind: 'ball', way }; }
+  }
   function stillPushing() {
+    const b = pushed, { way } = push || {};
+    if (!way || !balls.includes(b) || carries(b)) return false;
+    // A new little ball must not knock over the one the hand is going for
+    if (push.made === b && balls.some((o) => o !== b && Math.abs(mouse.y - o.y) < o.r + 14 && (o.x - b.x) * way > 0 && (o.x - b.x) * way < o.r + b.r + 45)) { b.vx *= 0.1; push.left = b; return false; }
+    return Math.abs(mouse.y - b.y) < b.r + 60 && Math.abs((b.x - mouse.x) * way - contact(b)) < b.r + 40;
+  }
+  function endPush() { letRoll(); if (push?.over) drift.spare = (drift.spare || 0) + push.over; push = null; }
+  // The hand leaves the ball; a clump too small to be one falls apart
+  function letRoll() {
     const b = pushed;
-    return balls.includes(b) && !carries(b) && mouse.y > b.y - b.r - 40 && mouse.y < b.y + b.r + 24 && Math.abs((b.x - mouse.x) * pushWay + 10) < b.r + 32;
+    pushed = null;
+    if (!b || push?.made !== b || b.r > 5 || !balls.includes(b)) return;
+    const [ox] = placeOf(push.layer), m = undo(b);
+    if (push.layer === drift) lay(drift, b.x - ox, m); else settleAt(b.x - ox, m);
   }
 
-  // A steady sweep through the message box's snow rolls up a ball
-  function gather(x, y, dx, dy, way) {
-    const col = x - box.x, z = box.y - y, deep = drift.at(clamp(col + way * 62, 0, drift.w - 1));
-    const blocked = pushed || !drift.has(col) || z < -10 || deep < 1.5 || Math.max(deep, drift.at(col + way * 12)) < z - 22 || mouse.speed > CFG.gatherSpeed ||
-      balls.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 30 || (carries(b) && (b.x - x) * way > 0 && (b.x - x) * way < 110));
-    if (blocked || gathered * way < 0) { gathered = 0; return; }
-    if (Math.abs(dy) <= Math.abs(dx) * 1.5) gathered += dx;
-    if (Math.abs(gathered) < CFG.gatherAfter) return;
-    const mass = 90 + Math.min(600, deep * 16);
-    pushed = newBall(x + way * 10, box.y - Math.max(0, Math.min(deep, z - 20)) - radiusOf(mass) - 2, mass);
-    drift.spare = (drift.spare || 0) - mass / PACKED;
-    pushed.vx = way * mouse.speed;
-    pushed.rest = true;
-    pushWay = way;
-    gathered = 0;
+  // The bulldozer: clears down to the pointer's level, a little uneven, and heaps the snow up ahead; the heap spreads forward as it grows
+  const LEAD = 6, REAR = 3.5, FACE = 0.48;
+  function doze(x, y) {
+    const { layer, way, seed } = push, [ox, base] = placeOf(layer), { h, w } = layer, to = x - ox + way * LEAD, z = Math.max(0, base - y);
+    const level = (i) => z + 2 * noise(i / 9, seed) + noise(i / 2.5, seed + 1), rough = (i) => 12 * noise(i / 15, seed + 2) + 5 * noise(i / 5, seed + 3) - 8;
+    const back = (i, d) => (d <= 0 ? 0 : d * REAR + Math.min(1, d / 8) * (14 * noise(i / 6, seed + 4) - 7)), fall = (d) => (d < 50 ? d * d * FACE / 100 : (d - 25) * FACE);
+    const far = (to - push.x) * way;
+    if (far <= 0) return;
+    const n = Math.ceil(far / 6), step = far / n;
+    for (let s = 1; s <= n; s++) {
+      const blade = push.x + way * step * s;
+      let load = layer.spare || 0;
+      for (let d = -Math.ceil(step); d < 120; d++) {
+        const i = Math.round(blade + way * d);
+        if (i >= 0 && i < w) load += layer.lift(i, h[i] - level(i) - back(i, d));
+      }
+      layer.spare = 0;
+      if (load < 1) { layer.spare = load; continue; }
+      // `high`: where the heap's face would start, so that it holds exactly this snow. Past the end of the layer there is nothing to lie on
+      const reach = 40 + Math.ceil(Math.sqrt(load) * 4 + layer.near(blade + way * 60, 90) * 2), rear = new Float64Array(reach), face = new Float64Array(reach), under = new Float64Array(reach);
+      for (let d = 0; d < reach; d++) { const i = Math.round(blade + way * d); rear[d] = level(i) + back(i, d); face[d] = rough(i) - fall(d); under[d] = i >= 0 && i < w ? h[i] : layer === drift ? 0 : h[clamp(i, 0, w - 1)]; }
+      // The lower of the two, rounded where they meet
+      const top = (d, high) => { const a = rear[d], b = high + face[d], e = Math.max(0, 1 - Math.abs(a - b) / 24); return Math.min(a, b) - 6 * e * e * Math.min(1, d / 8); };
+      let lo = 0, hi = 3000;
+      for (let k = 0; k < 26; k++) {
+        const mid = (lo + hi) / 2;
+        let sum = 0;
+        for (let d = 0; d < reach; d++) sum += Math.max(0, top(d, mid) - under[d]);
+        if (sum > load) hi = mid; else lo = mid;
+      }
+      let over = 0;
+      for (let d = 0; d < reach; d++) {
+        const i = Math.round(blade + way * d), by = Math.max(0, top(d, lo) - under[d]);
+        load -= by;
+        if (i >= 0 && i < w) h[i] += by; else over += by;
+      }
+      layer.spare = Math.max(0, load);
+      if (layer === drift) spill(over, way);
+    }
+    push.x = to;
+    layer.hot = performance.now();
+    for (const b of balls) if (!b.on && !carries(b) && b.rest && Math.abs(b.y - y) < b.r + 40 && Math.abs(b.x - x) < b.r + 12 && (b.x - x) * way < contact(b)) b.vx = way * Math.min(500, mouse.speed);
+  }
+  // Snow pushed over an end of the box falls off in clods
+  function spill(mass, way) {
+    push.over = (push.over || 0) + mass;
+    while (push.over > 60) {
+      const m = Math.min(push.over, rand(50, 380) * (crumbs.length > 300 ? 4 : 1)), edge = way > 0 ? drift.w - 1 : 0;
+      push.over -= m;
+      const p = piece(box.x + edge + way * rand(4, 14), box.y - rand(0, 0.7) * drift.near(edge, 6), way * rand(20, 90), rand(0, 40), m);
+      p.own = true; crumbs.push(p);
+    }
   }
 
   // ---- snowballs and snowmen
 
-  // Snowballs grow without a limit, except the window: a ball wider than this has nowhere to go. A big one picks up more per px
+  // Snowballs grow without a limit, except the window: a ball wider than this has nowhere to go. A big held one picks up more per px
   const canGrow = (b) => b.r < 0.3 * Math.min(area.w, area.h);
   const wide = (b) => (canGrow(b) ? Math.max(1, b.r / 32) : 0);
   const carries = (b) => balls.some((o) => o.on === b);
@@ -2287,8 +2364,8 @@
     document.documentElement.style.cursor = '';
   }
 
-  // Land on a layer, roll, and pick snow up; a rolling ball ploughs in rather than hopping on top
-  function touchLayer(b, layer, ox, baseY, py, dx, dt) {
+  // Land on a layer, roll, and pick snow up
+  function touchLayer(b, layer, ox, baseY, py, dx, dt, was) {
     const inset = b.r - Math.min(3, b.r * 0.2), bottom = b.y + inset;
     let deep = layer.at(clamp(b.x - ox, 0, layer.w - 1));
     if (b === held) {
@@ -2297,51 +2374,62 @@
       if (bottom > baseY) { b.y = baseY - inset; b.vy = Math.min(0, b.vy); }
       return false;
     }
+    // It rides on the snow, up and down whatever is there
+    const at = b.x - ox, reach = Math.max(b.r, 12), bed = deep = bedUnder(layer, at, b.r);
     deep = Math.min(deep, Math.max(0, baseY - py - inset) + Math.abs(dx) * 1.2 + 3 * dt);
-    if (bottom < baseY - deep) return false;
+    const gap = baseY - deep - bottom;
+    if (gap > 0 && !(was && b.vy < 200 && gap < Math.abs(dx) * 1.6 + 0.5)) return false;
     if (b.vy > BREAK_SPEED) { smash(b, layer, ox); return true; }
     b.y = baseY - deep - inset;
     b.vy = Math.min(0, b.vy);
     b.rest = true;
-    const roll = Math.abs(dx);
-    if (roll > 0.02 && Math.abs(b.vx) > 25) {
-      const got = layer.take(b.x - ox, b.r, roll * 4 / b.r * 1 / (1 + b.mass / 6000), b === pushed ? 0.8 : 0);
-      if (b !== pushed) b.mass += canGrow(b) ? got : 0;
-      else {
-        const ahead = layer.at(clamp(b.x - ox + Math.sign(dx) * (b.r + 44), 0, layer.w - 1));
-        const more = roll * Math.min(1, ahead / 4) * (2.1 + 0.17 * Math.min(ahead, 60)) * wide(b);
-        b.mass += more;
-        // The rest of what it rolled through stays on the box
-        if (layer === drift) drift.spare = (drift.spare || 0) + got - more / PACKED;
-      }
+    // Too steep a wall stops it
+    if (dx && bedUnder(layer, at + Math.sign(dx) * reach, b.r / 2) - bed > reach * (b === pushed ? 1.75 : 1)) { b.x -= dx; b.vx *= -0.1; return false; }
+    // It takes a layer a fifth of its radius deep off the snow it has rolled over, and weighs that much more
+    if (Math.abs(b.vx) > 12 && canGrow(b)) {
+      const from = Math.floor(at - dx), to = Math.floor(at), way = Math.sign(to - from);
+      let got = 0;
+      for (let i = from; i !== to; i += way) if (layer.has(i)) got += layer.lift(i, b.r / 5 * (0.7 + 0.6 * noise(i / 5, b.seed)));
+      if (got) { b.mass += got * PACKED; layer.hot = performance.now(); }
     }
-    if (b !== pushed) { b.vx *= Math.exp(-2.6 * dt); if (Math.abs(b.vx) < 5) b.vx = 0; }
+    const slope = (bedUnder(layer, at + reach * 0.7, b.r / 2) - bedUnder(layer, at - reach * 0.7, b.r / 2)) / (reach * 1.4), still = Math.abs(slope) < 0.35;
+    if (!carries(b) && (!still || Math.abs(b.vx) > 5)) b.vx -= clamp(slope, -1, 1) * GRAVITY * 0.4 * dt;
+    if (b !== pushed) { b.vx *= Math.exp(-2.6 * dt); if (still && Math.abs(b.vx) < 5) b.vx = 0; }
     return false;
+  }
+  // Height of the snow that carries a ball of radius r
+  function bedUnder(layer, x, r) {
+    const half = Math.max(3, r * 0.6), by = Math.max(1, half / 6);
+    let sum = 0, n = 0;
+    for (let d = -half; d <= half; d += by) { sum += layer.h[clamp(x + d, 0, layer.w - 1) | 0]; n++; }
+    return sum / n;
   }
 
   function moveBall(b, dt) {
-    const px = b.x, py = b.y;
+    const px = b.x, py = b.y, was = b.rest;
     b.rest = false;
     if (b === held) {
       const k = 1700 / (1 + Math.min(b.mass, 9000) / 900), damp = 1.7 * Math.sqrt(k);
       b.vx += ((mouse.x - b.x) * k - b.vx * damp) * dt;
       b.vy += ((mouse.y - b.y) * k - b.vy * damp) * dt;
     } else {
-      if (b === pushed) {
-        const k = 1500 / (1 + Math.min(b.mass, 9000) / 1500), pull = Math.max(0, (mouse.x - b.x) * pushWay + b.r + 3);
-        b.vx += (pushWay * pull * k - b.vx * 1.8 * Math.sqrt(k)) * dt;
-      } else b.vx -= b.vx * 0.5 * dt;
+      const pull = b === pushed && push ? contact(b) - (b.x - mouse.x) * push.way : 0;
+      if (pull > 0) {
+        const k = 1500 / (1 + Math.min(b.mass, 9000) / 1500);
+        b.vx += (push.way * pull * k - (b.vx - push.way * mouse.speed) * 1.8 * Math.sqrt(k)) * dt;
+      } else if (b === pushed && push && b.vx * push.way > mouse.speed) b.vx -= (b.vx - push.way * mouse.speed) * 8 * dt;
+      else b.vx -= b.vx * 0.5 * dt;
       b.vy += GRAVITY * dt;
     }
     b.x += b.vx * dt; b.y += b.vy * dt;
     const dx = b.x - px;
-    if (overBox(b.x) && py < box.y + 4) { if (touchLayer(b, drift, box.x, lip(clamp(b.x - box.x, 0, drift.w - 1)), py, dx, dt)) return; }
+    if (overBox(b.x) && py < box.y + 4) { if (touchLayer(b, drift, box.x, lip(clamp(b.x - box.x, 0, drift.w - 1)), py, dx, dt, was)) return; }
     else if (b.x > box.x - b.r && b.x < box.x + box.w + b.r && b.y > box.y - b.r && b.y < box.y + box.h + b.r && b !== held) {
       const gapL = b.x - (box.x - b.r), gapR = box.x + box.w + b.r - b.x, gapB = box.y + box.h + b.r - b.y;
       const least = Math.min(gapL, gapR, gapB);
       if (least === gapB) { b.y += gapB; b.vy = Math.abs(b.vy) * 0.2; } else if (least === gapL) { b.x -= gapL; b.vx = -Math.abs(b.vx) * 0.3; } else { b.x += gapR; b.vx = Math.abs(b.vx) * 0.3; }
     }
-    if (touchLayer(b, ground, area.x, floorY(), py, dx, dt)) return;
+    if (touchLayer(b, ground, area.x, floorY(), py, dx, dt, was)) return;
     if (b !== held) {
       const l = area.x + b.r, r = area.x + area.w - b.r;
       if (b.x < l || b.x > r) { if (Math.abs(b.vx) > 470) { burst(b); return; } b.x = clamp(b.x, l, r); b.vx *= -0.35; }
@@ -2743,7 +2831,8 @@
     growSnow(slow);
     clearControls(dt);
     for (const { w, h, firm } of [drift, ground]) for (let i = 0; i < w; i++) if (firm[i] > h[i]) firm[i] = h[i];
-    if (pushed && !stillPushing()) pushed = null;
+    if (push && now - mouse.at > 250) endPush();
+    if (pushed && !stillPushing()) letRoll();
     lap('lying snow: settling'); stepFlakes(dt); lap('flakes: moved');
     scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt); lap('lying snow: wind');
     stepTrees(dt); stepOaks(dt); lap('trees: moved');
@@ -2795,7 +2884,7 @@
       const fromX = mouse.x, fromY = mouse.y;
       mouse.x = e.clientX; mouse.y = e.clientY;
       sweep(fromX, fromY, e.clientX, e.clientY);
-    } else Object.assign(stroke, { vx: 0, vy: 0, kind: '', length: 0, fast: false });
+    } else Object.assign(stroke, { vx: 0, vy: 0, kind: '', length: 0, fast: false }), endPush();
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = now;
     lastBusy = performance.now();
     if ((held || gripped) && !e.buttons) drop();

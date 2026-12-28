@@ -4,7 +4,7 @@ Tampermonkey script for `claude.ai/new`: keeps the December 2026 snow effect aft
 Shared rules: `../CLAUDE.md`. Clean-room rewrite: never paste Anthropic's bundle code in here.
 
 - **Load on demand:**
-  - Changing what the pointer does to snow (`plow`, `press`, `shovel`, `follow`, `slide`, `gather`), how snow lands (`chunk`, `sift`), the first minutes (`seasonAt`), snowballs, the snowman or the trees -> [`docs/SNOW.md`](docs/SNOW.md). Short form: snow, on the message box as at the bottom, is a solid that packs and breaks into lumps with ragged tops, never a liquid or smooth mounds; no snow is destroyed; sweeping never builds waves.
+  - Changing what the pointer does to snow (`plow`, `press`, `shovel`, `follow`, `slide`, `doze`, `startPush`), how snow lands (`chunk`, `sift`), the first minutes (`seasonAt`), snowballs, the snowman or the trees -> [`docs/SNOW.md`](docs/SNOW.md). Short form: snow, on the message box as at the bottom, is a solid that packs and breaks into lumps with ragged tops, never a liquid or smooth mounds; no snow is destroyed; sweeping never builds waves.
   - Running or measuring anything -> [`docs/TESTING.md`](docs/TESTING.md): local page `/new?step` (preview `snow-test`), scripts in `test/`, limits of claude.ai in browser tools.
   - Anything per frame or per column, or a complaint about CPU -> [`docs/SPEED.md`](docs/SPEED.md). Short form: a global (`Math`, `undefined`...) used in a hot loop must be on the `const { ... } = window` line at the top, or it is ~7x slower on claude.ai; time on claude.ai only.
 - **Stands aside for the native snow.** `button[aria-label="Turn snow off"]` present = native snow is running → script idles and hides its button. Label "Turn snow on" or no button → script runs. The labels are English only.
