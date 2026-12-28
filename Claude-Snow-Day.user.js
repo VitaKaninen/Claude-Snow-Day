@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.41.0
+// @version     0.42.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -550,6 +550,10 @@
       }
       panel.append(grid);
     }
+    const speed = el('input', 'accent-color:#89b4fa;margin:0 7px 0 0');
+    speed.type = 'checkbox'; speed.checked = !!watch;
+    speed.onchange = toggleTiming;
+    panel.append(el('label', 'display:flex;align-items:center;margin-top:14px;cursor:pointer', '', speed, 'Show the speed readout'));
     panel.append(el('div', 'display:flex;gap:8px;margin-top:14px', '', reset, close));
     panel.append(el('div', 'margin-top:6px;text-align:right;color:#6c7086;font-size:11px', typeof GM_info === 'object' ? `v${GM_info.script.version}` : ''));
     // Claude sends stray typing to its message box
@@ -945,7 +949,7 @@
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
     const small = passes(slow, faster), lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     airflow = wind; sinking = { slow, faster, lift };
-    stepFlow(dt); stepStir(dt);
+    lap('flakes: weather'); stepFlow(dt); stepStir(dt); lap('airflow');
     const rows = stir || (flow?.tall === area.h && Math.abs(wind) >= 5);
     for (const f of flakes) {
       let gy = 0, side = wind;
@@ -1018,9 +1022,10 @@
       const sx = (f.seed * 6 | 0) % 6 * 24, sy = Math.min(19, Math.round(a * 20) - 1) * 24;
       c.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
     }
+    lap('flakes: put together');
     if (!heavy) return;
-    heavy.g.putImageData(heavy.img, 0, 0);
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(heavy.c, 0, 0); c.restore();
+    heavy.g.putImageData(heavy.img, 0, 0); lap('flakes: picture copied');
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(heavy.c, 0, 0); c.restore(); lap('flakes: picture drawn');
   }
 
   // ---- loose crumbs
@@ -2296,9 +2301,9 @@
   function draw(now) {
     const b = back.getContext('2d'), f = front.getContext('2d');
     b.clearRect(area.x, area.y, area.w, area.h);
-    drawTrees(b); drawOaks(b);
+    lap('canvas cleared'); drawTrees(b); drawOaks(b); lap('trees: drawn');
     drawFlakes(b);
-    b.globalAlpha = shown; drawGround(b); b.globalAlpha = 1;
+    b.globalAlpha = shown; drawGround(b); b.globalAlpha = 1; lap('bottom snow: drawn');
     if (frontStill(now)) return;
     f.clearRect(area.x, area.y, area.w, area.h);
     f.globalAlpha = shown;
@@ -2308,14 +2313,83 @@
     order.filter((o) => !low(o)).forEach((o) => drawBall(f, o));
     for (const o of balls) if (o.on && o.face) drawFace(f, o);
     f.fillStyle = look.crumb;
+    lap('box snow and balls: drawn');
     for (const p of crumbs) drawCrumb(f, p);
+    lap('grains: drawn');
     f.globalAlpha = 1;
+  }
+
+  // ---- speed readout
+
+  const ALL = 'SCRIPT IN ALL', AFTER = 'BROWSER PAINTING, right after', REST = 'everything else, and waiting';
+  let watch = null;
+  // Books the time since the previous lap under a name
+  function lap(name) {
+    if (!watch) return;
+    const t = performance.now();
+    watch.now[name] = (watch.now[name] || 0) + t - watch.at; watch.at = t;
+  }
+  // Smallest step of the browser's clock
+  function clockStep() {
+    let least = Infinity;
+    for (let k = 0; k < 5; k++) { const a = performance.now(); let b = a; while (b === a) b = performance.now(); least = Math.min(least, b - a); }
+    return least;
+  }
+  // Shows or removes a live table: ms per frame for each part, mean of the last 30 s
+  function toggleTiming() {
+    if (watch) { watch.port.close(); watch.box.remove(); watch = null; return; }
+    const plain = 'padding:3px 10px;margin-right:8px;border:0;border-radius:6px;background:#45475a;color:#cdd6f4;font:12px system-ui,sans-serif;cursor:pointer';
+    const text = el('pre', 'margin:0 0 8px;font:12px/1.35 Consolas,monospace;white-space:pre', 'Measuring...');
+    const copy = el('button', plain, 'Copy'), restart = el('button', plain, 'Start over'), close = el('button', plain, 'Close');
+    const box = el('div', `position:fixed;z-index:9998;top:${Math.round(area.y + 52)}px;left:${Math.round(area.x + 12)}px;padding:10px 12px;border:1px solid #45475a;border-radius:10px;background:#1e1e2e;color:#cdd6f4;color-scheme:dark`, '', text, copy, restart, close);
+    const fresh = () => ({ from: performance.now(), sums: {}, frames: 0, flakes: 0, grains: 0, calls: 0 });
+    const step = clockStep(), { port1, port2 } = new MessageChannel();
+    let blocks = [], block = fresh();
+    restart.onclick = () => { blocks = []; block = fresh(); text.textContent = 'Measuring...'; };
+    copy.onclick = () => navigator.clipboard.writeText(text.textContent).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); }, () => { getSelection().selectAllChildren(text); copy.textContent = 'Press Ctrl+C'; });
+    close.onclick = () => { toggleTiming(); if (panel) { toggleSettings(); toggleSettings(); } };
+    watch = { now: {}, at: performance.now(), calls: 0, port: port2, box };
+    port1.onmessage = () => {
+      if (!watch) return;
+      lap(AFTER);
+      const one = watch.now, t = performance.now();
+      let script = 0;
+      for (const name in one) if (name !== AFTER) script += one[name];
+      one[ALL] = script;
+      for (const name in one) { const v = block.sums[name] ||= { sum: 0, sq: 0 }; v.sum += one[name]; v.sq += one[name] ** 2; }
+      block.frames++; block.flakes += flakes.length; block.grains += crumbs.length; block.calls += watch.calls;
+      watch.now = {}; watch.calls = 0;
+      if (t - block.from < 1000) return;
+      block.took = t - block.from; blocks.push(block); block = fresh(); block.from = t;
+      if (blocks.length > 30) blocks.shift();
+      show();
+    };
+    const show = () => {
+      const sums = {}, all = { frames: 0, flakes: 0, grains: 0, calls: 0, took: 0 };
+      for (const o of blocks) {
+        for (const key in all) all[key] += o[key];
+        for (const name in o.sums) { const v = sums[name] ||= { sum: 0, sq: 0 }; v.sum += o.sums[name].sum; v.sq += o.sums[name].sq; }
+      }
+      const { frames, took } = all, seconds = took / 1000;
+      const row = (name, ms, off) => `${name.padEnd(30)}${ms.toFixed(2).padStart(7)} ms ${off === undefined ? '       ' : ('+-' + off.toFixed(2)).padEnd(7)}${(ms * frames / took * 100).toFixed(1).padStart(6)} %`;
+      const line = (name) => { const { sum, sq } = sums[name], mean = sum / frames; return row(name, mean, 2 * Math.sqrt(Math.max(0, sq / frames - mean * mean) / frames)); };
+      const parts = Object.keys(sums).filter((name) => name !== ALL && name !== AFTER).sort((p, q) => sums[q].sum - sums[p].sum);
+      text.textContent = [
+        `Claude Snow Day ${window.claudeSnowDay.version}, mean of the last ${seconds.toFixed(0)} s`,
+        `${(frames / seconds).toFixed(1)} frames per second, browser offers ${(all.calls / seconds).toFixed(1)}`,
+        `${Math.round(all.flakes / frames)} flakes, ${Math.round(all.grains / frames)} grains, canvas ${back.width}x${back.height}, clock step ${step.toFixed(3)} ms`,
+        '', 'per frame, and share of the time', ...parts.map(line), '',
+        line(ALL), line(AFTER), row(REST, (took - sums[ALL].sum - sums[AFTER].sum) / frames),
+      ].join('\n');
+    };
+    document.body.append(box);
   }
 
   // ---- main loop
 
   function frame(now) {
     if (!running) return;
+    if (watch) watch.calls++;
     if (resting(now)) { asleep = true; return; }
     requestAnimationFrame(frame);
     const gap = now - last;
@@ -2323,8 +2397,9 @@
     const busy = held || crumbs.some((p) => p.ride === undefined && !p.dump) || stir?.power > 60 || now - lastBusy < 1500;
     if (gap < (busy ? 12 : 30)) return;
     last = now;
+    if (watch) watch.at = performance.now();
     if (!measure()) { check(); return; }
-    greet(false);
+    greet(false); lap('page layout');
     const dt = Math.min(0.05, gap / 1000), slow = Math.min(7200, gap / 1000);
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
@@ -2333,11 +2408,13 @@
     for (let i = 0; i < ground.w; i++) { ground.firm[i] = Math.min(ground.firm[i], ground.h[i]); ground.rubble[i] = Math.min(ground.rubble[i], ground.h[i] - ground.firm[i]); }
     drift.cave(dt, tossFrom(box.x, box.y));
     if (pushed && !stillPushing()) pushed = null;
-    stepFlakes(dt, now);
-    scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt); stepTrees(dt); stepOaks(dt);
-    stepCrumbs(dt); stepBalls(dt);
+    lap('lying snow: settling'); stepFlakes(dt, now); lap('flakes: moved');
+    scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt); lap('lying snow: wind');
+    stepTrees(dt); stepOaks(dt); lap('trees: moved');
+    stepCrumbs(dt); lap('grains: moved'); stepBalls(dt); lap('balls: moved');
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3) || (b.hello > 0 && b.hello < WAVE) || b.hand.hold > 0 && b.hand.hold < 1)) lastBusy = now;
     draw(now);
+    if (watch) watch.port.postMessage(0);
   }
 
   // Decide whether the snow belongs on this page right now
@@ -2355,6 +2432,7 @@
       if (!running) { running = true; asleep = false; last = performance.now(); requestAnimationFrame(frame); }
     } else if (running || back) { running = false; unmount(); }
     if (panel && !here) toggleSettings();
+    if (watch && !here) toggleTiming();
     if (running && area.w) { findRoom(); }
     if (!running && usable) { const r = (card.closest('main') || document.body).getBoundingClientRect(); Object.assign(area, { x: r.x, y: r.y, w: r.width, h: Math.min(r.height, innerHeight - r.y) }); }
     placeButton(usable && !native);
@@ -2415,5 +2493,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();

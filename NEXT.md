@@ -34,9 +34,13 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **Done:** v0.40.0 and v0.41.0, all in `docs/SPEED.md`. Task Manager in a blizzard, before v0.41.0 -> after: LibreWolf main process 10.4 % -> 1.1 %, LibreWolf page process 6-8 % -> 9.5 %, Chrome in all 7.4-9.6 % -> 5.3 %.
 
-**Next step:** the LibreWolf page process (9.5 % there is about one full thread). Cause unknown, and the tools here cannot run LibreWolf. First add a small timing readout (e.g. `claudeSnowDay.timing()`: ms per frame for moving, flakes, grains, ground, trees) that the user can run in the LibreWolf console; then fix what it shows. Suspects: copying the page-sized flake picture (`putImageData`, `drawImage`), the blown grains drawn singly, script time.
+**Done, v0.42.0:** live speed readout on the page (checkbox at the bottom of the settings window; how to read it: `docs/SPEED.md`). Tried on the local page in Chromium only.
 
-**Last question to the user:** whether to go on with that; not answered yet. **Nothing in progress.** Not asked for, only mentioned: `WmiPrvSE.exe` keeps half a thread busy on this machine.
+**User, 2026-12-28:** LibreWolf runs at maybe 10-15 fps, Chrome at 30 or more (seen by eye).
+
+**Waiting for:** the user's copied readout from LibreWolf in a blizzard (the tools here cannot run LibreWolf). **Next step:** fix what it shows; its page process uses about one full thread, cause unknown. Suspects: copying the page-sized flake picture (`putImageData`, `drawImage`), the blown grains drawn singly, script time.
+
+**Nothing in progress.** Not asked for, only mentioned: `WmiPrvSE.exe` keeps half a thread busy on this machine.
 
 **Not tested:** v0.39.0 to v0.41.0 in light mode; window scaling above 100 %.
 

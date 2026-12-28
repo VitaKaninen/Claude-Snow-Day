@@ -15,7 +15,12 @@ Measured in Chrome on claude.ai, 1647x942, the user's settings (bottom depth 200
 - **What is left in a blizzard frame (local page, ms):** flakes drawn 3.4, flakes moved 1.5, airflow 0.9, crumbs drawn 0.9, `pile` 0.5, ground shading 0.4.
 - The trees cost ~1.3 ms per frame while their limbs move (repaint of the limb pictures). Left alone: the user means to change the trees (2026-12-28).
 
-**How to measure:** wrap `requestAnimationFrame` in the page and add up the time of each call; set `claudeSnowDay.state.weather` (`wind`, `toWind`, `flow`, `toFlow`, `left = 1e9`) and `skip(9000)` for a blizzard. For parts, serve a copy with each function wrapped in a timer. For all of Chrome, take the CPU time column of `tasklist /v` twice, 20 s apart.
+**Speed readout (v0.42.0):** settings window, "Show the speed readout", or `claudeSnowDay.timing()`. Mean of the last 30 s per part (`lap(name)` books the time since the previous lap; put one after any new part of `frame`/`draw`).
+- "browser offers" = calls of `frame` per second. Below ~30 the page or browser is late; the script skips frames only above that.
+- "BROWSER PAINTING" = from the end of our frame to the next message task: painting on the page's thread plus any other task that got in between. Canvas work the browser puts off lands there or in another process, not in the "drawn" rows.
+- Coarse clock (LibreWolf may round to 16.7 ms or more, from memory): single times are useless, the mean holds if the rounding is random. Tried with a simulated random 16.7 ms clock: close to the exact clock's numbers.
+
+**How to measure by hand:** wrap `requestAnimationFrame` in the page and add up the time of each call; set `claudeSnowDay.state.weather` (`wind`, `toWind`, `flow`, `toFlow`, `left = 1e9`) and `skip(9000)` for a blizzard. For parts, serve a copy with each function wrapped in a timer. For all of Chrome, take the CPU time column of `tasklist /v` twice, 20 s apart.
 
 **User's Task Manager, 2026-12-28:** Chrome and LibreWolf both 8-10 % in a blizzard, ~3 % otherwise. It shows shares of 16 threads, scaled up by the boost clock (4.43 / 3.10 GHz = 1.43x): % x 16 / 1.43 = share of one thread by CPU time. Same Chrome tab in a real blizzard, by CPU time: page 59 %, GPU process 28 % (more than the 54-63 % of the scripted blizzard).
 **LibreWolf, same moment (v0.40.0 or older):** page process 66 %, main window process 100 % of a thread, in a row of its own in Task Manager. It drops when another tab is in front (user), and it does use the graphics card (15.5 %).
