@@ -24,10 +24,15 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
+## v0.41.0, 2026-12-28
+
+**User:** in LibreWolf the main process sat at ~10 % (Task Manager) in a blizzard and dropped on switching tabs.
+**Done:** in heavy snow the flakes are drawn as one picture; ~40 % less in Chrome. **Waiting for:** the same Task Manager reading in LibreWolf on v0.41.0 (was: 12756-like main process ~10 %, page process ~7 %).
+
 ## v0.40.0, 2026-12-28
 
 **User:** the script seems to use a lot of CPU, find ways to optimize; will change the trees later, so leave their cost alone for now.
-**Done:** `docs/SPEED.md`. Chrome only; LibreWolf not measured. **Waiting to hear** whether it feels lighter. User reports 8-10 % in a blizzard, ~3 % otherwise, in both browsers. Next step: a tree layer of its own, together with the tree changes (`docs/SPEED.md`).
+**Done:** `docs/SPEED.md`. Chrome only; LibreWolf not measured. **Waiting to hear** whether it feels lighter. User reports 8-10 % in a blizzard, ~3 % otherwise, in both browsers.
 
 ## v0.39.0, 2026-12-28
 

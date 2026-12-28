@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.40.0
+// @version     0.41.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -21,7 +21,7 @@
   const CFG = {
     paths: /^\/(new)?\/?$/,
     flakesPerPixel: 1 / 11000,
-    maxFlakes: 6000,
+    maxFlakes: 6000, onePicture: 600,
     coatHeight: 10,
     coatSeconds: 38,
     driftSeconds: 360,
@@ -631,7 +631,7 @@
     ungreet();
     pushed = null;
     back?.remove(); front?.remove();
-    back = front = null;
+    back = front = sky = null;
     flakes = []; crumbs = []; shown = 0;
   }
 
@@ -965,7 +965,43 @@
     if (flakes.length > want) flakes = flakes.filter((f) => !f.spent);
   }
 
+  // Heavy snow is put together in memory and drawn as one picture: thousands of single draws cost far more
+  let sky = null;
+  const stamps = [];
+  // Coverage of a flake, `half` half-pixels wide, at a quarter-pixel offset; worked out, as LibreWolf blocks reading a canvas back
+  function stampOf(shape, half, fx, fy) {
+    const key = ((half * 6 + shape) * 4 + fx) * 4 + fy;
+    if (stamps[key]) return stamps[key];
+    const wide = half / 2, n = Math.ceil(wide) + 1, a = new Float32Array(n * n), k = 24 / wide, cos = Math.cos(shape * 0.52), sin = Math.sin(shape * 0.52);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let q = 0; q < 16; q++) {
+      const u = (x + ((q & 3) + 0.5) / 4 - fx / 4) * k - 12, v = (y + ((q >> 2) + 0.5) / 4 - fy / 4) * k - 12;
+      const i = u * cos + v * sin, j = (v * cos - u * sin) / 0.72;
+      let hit = i * i + j * j < 49;
+      for (let m = 0; m < 6 && !hit; m++) { const ax = Math.cos(m * Math.PI / 3), ay = Math.sin(m * Math.PI / 3), t = clamp(i * ax + j * ay, 0, 8.5); hit = (i - t * ax) ** 2 + (j - t * ay) ** 2 < 6.25; }
+      if (hit) a[y * n + x] += 1 / 16;
+    }
+    return stamps[key] = { n, a };
+  }
+  function openSky() {
+    const w = back.width, h = back.height;
+    if (sky?.c.width !== w || sky.c.height !== h) { const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(w, h); sky = { c, g, img, w, h, px: new Uint32Array(img.data.buffer) }; }
+    const v = parseInt(look.flake.slice(1), 16);
+    sky.rgb = (v >> 16 | v & 0xff00 | (v & 255) << 16) >>> 0;
+    sky.px.fill(0);
+    return sky;
+  }
+  function stampFlake({ px, w, h, rgb }, shape, x, y, d, alpha) {
+    const half = Math.max(3, Math.round(d * 2)), u = Math.round((x - half / 4) * 4), v = Math.round((y - half / 4) * 4);
+    const { n, a } = stampOf(shape, half, u & 3, v & 3), left = u >> 2, top = v >> 2;
+    for (let j = Math.max(0, -top); j < n && top + j < h; j++) for (let i = Math.max(0, -left); i < n && left + i < w; i++) {
+      const by = a[j * n + i] * alpha;
+      if (by < 0.004) continue;
+      const at = (top + j) * w + left + i, was = (px[at] >>> 24) / 255;
+      px[at] = (Math.min(255, (was + by - was * by) * 255 + 0.5) << 24 | rgb) >>> 0;
+    }
+  }
   function drawFlakes(c) {
+    const heavy = flakes.length > CFG.onePicture ? openSky() : null, dpr = Math.min(2, devicePixelRatio || 1);
     const small = Math.min(prefs.sizeMin, prefs.sizeMax) * look.size, more = Math.abs(prefs.sizeMax - prefs.sizeMin) * look.size;
     const late = clamp((clock - prefs.groundAfter * 60) / 5, 0, 1), high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
     const l = box.x - 2, r = box.x + box.w + 2, top = box.y - 2, foot = box.y + box.h + 2;
@@ -978,9 +1014,13 @@
       const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - 44) / 60) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
       if (a <= 0.025) continue;
       const d = small + more * f.near;
+      if (heavy) { stampFlake(heavy, (f.seed * 6 | 0) % 6, (x - area.x) * dpr, (y - area.y) * dpr, d * dpr, a); continue; }
       const sx = (f.seed * 6 | 0) % 6 * 24, sy = Math.min(19, Math.round(a * 20) - 1) * 24;
       c.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
     }
+    if (!heavy) return;
+    heavy.g.putImageData(heavy.img, 0, 0);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(heavy.c, 0, 0); c.restore();
   }
 
   // ---- loose crumbs
