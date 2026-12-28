@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.50.0
+// @version     0.51.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -22,6 +22,7 @@
     paths: /^\/(new)?\/?$/,
     flakesPerPixel: 1 / 11000,
     maxFlakes: 6000, onePicture: 600,
+    stormFlakes: 0.2,
     coatHeight: 10,
     pour: 0.07,
     packing: 0.1,
@@ -46,16 +47,16 @@
   // Defaults reproduce the original, except gustLow, caught, the trees, the clearing gust and the slow start
   const DEFAULTS = {
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
-    sizeStart: 3, sizeStorm: 8, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50,
-    storm: true, stormAt: 17, stormMin: 5, stormMax: 10, stormPower: 100, restAfter: 0, squall: true, squallGap: 20,
+    sizeStart: 3, sizeMost: 11, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50,
+    storm: true, stormDepth: 25, stormMin: 5, stormMax: 10, stormPower: 100, restAfter: 0, squall: true, squallGap: 20,
     driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100, throwSpeed: 900, trees: 0, oak: 100,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
   const FIELDS = [
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
-    ['Flakes', ['Largest at the start', 'px', 1, 30, 'sizeStart'], ['Largest in a blizzard', 'px', 1, 30, 'sizeStorm']],
+    ['Flakes', ['Largest at the start', 'px', 1, 30, 'sizeStart'], ['Largest in a blizzard', 'px', 1, 30, 'sizeMost']],
     ['How they fall', ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Air moved by the mouse', '%', 0, 500, 'gust'], ['Same, close to the bottom snow', '%', 0, 500, 'gustLow'], ['Caught by the message box, biggest first', '%', 0, 100, 'caught']],
-    ['Blizzard', ['Lasts', 'minutes', 0, 600, 'stormMin', 'stormMax'], ['Full strength after', 'minutes', 0, 600, 'stormAt'], ['Strength', '%', 0, 200, 'stormPower']],
+    ['Blizzard', ['Lasts', 'minutes', 0, 600, 'stormMin', 'stormMax'], ['Starts once the bottom snow is', 'px deep', 0, 300, 'stormDepth'], ['Strength', '%', 0, 200, 'stormPower']],
     ['Saving power', ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
     ['Clearing gust', ['Not more often than', 'minutes', 0, 600, 'squallGap']],
     ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Snow stays on the ground after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Bare trees at the sides', '% size, 0 = none', 0, 150, 'oak'], ['Small trees in the background', '0 = none', 0, 12, 'trees']],
@@ -358,11 +359,14 @@
     return shape;
   }
   // ---- the cycle (docs/SNOW.md): build (snowfall grows in steps; box and branches freeze first, the ground last), storm, melt, again
-  let winter = 0, stormy = 0;
+  // `fallen` = px of snow that has come down since: it is what cools the surfaces
+  let winter = 0, fallen = 0, stormy = 0;
+  // px of snow that must fall before it stays on the ground, at a `groundAfter` of 10 min
+  const COLD = 28;
   // strength of the blizzard 0-1, warming = how far the thaw has come 0-1, left = seconds until the blizzard ends
-  const cycle = { stage: 'build', strength: 0, warming: 0, left: 0, melting: 0, rush: false, quick: false, label: null };
+  const cycle = { stage: 'build', strength: 0, warming: 0, left: 0, melting: 0, rush: false, quick: false, coming: false, label: null };
   function enterStage(stage, how = {}) {
-    Object.assign(cycle, { stage, melting: 0, rush: false, quick: false, byHand: false }, how);
+    Object.assign(cycle, { stage, melting: 0, rush: false, quick: false, coming: false, byHand: false }, how);
     if (stage === 'storm') cycle.left = between(prefs.stormMin, prefs.stormMax, Math.random()) * 60;
     cycle.label?.();
   }
@@ -372,23 +376,26 @@
   const blowing = () => cycle.rush || cycle.stage === 'storm';
   const meanOf = (a) => (a.length ? sumOf(a) / a.length : 0);
   const bare = () => meanOf(ground.h) < 1 && meanOf(drift.h) < 1 && oaks.every((o) => o.limbs.every((l) => meanOf(l.load) < 1));
+  // The blizzard waits for the bottom snow; after 45 min it comes anyway
+  const deepEnough = () => (winter >= prefs.groundAfter * 60 && meanOf(ground.h) >= Math.min(prefs.stormDepth, 0.6 * meanOf(goals().ground))) || winter > 2700;
   // `stay`: snow added by the button never brings the thaw nearer
   function stepCycle(dt, stay) {
-    const full = Math.max(1, prefs.stormAt * 60), toward = (v, to, rate) => (v < to ? Math.min(to, v + rate * dt) : Math.max(to, v - rate * dt));
+    const toward = (v, to, rate) => (v < to ? Math.min(to, v + rate * dt) : Math.max(to, v - rate * dt));
     if (stay && cycle.stage === 'melt') enterStage('build');
     if (!prefs.storm && cycle.stage === 'storm' && !cycle.byHand) enterStage('build');
     if (cycle.stage === 'melt') {
       cycle.melting += dt;
       cycle.strength = toward(cycle.strength, 0, cycle.quick ? 1 / 8 : 1 / 120);
       if (cycle.strength < 0.5) cycle.warming = toward(cycle.warming, 1, cycle.quick ? 1 / 30 : 1 / 90);
-      if (cycle.warming === 1 && (bare() || cycle.melting > 1800)) { winter = 0; cycle.warming = 0; enterStage('build'); }
+      if (cycle.warming === 1 && (bare() || cycle.melting > 1800)) { winter = fallen = 0; cycle.warming = 0; enterStage('build'); }
       return;
     }
     winter += dt * (cycle.rush ? 21 : 1);
+    fallen += dt * (cycle.rush ? 21 : 1) * pour(falling) * prefs.buildSpeed / 100;
     cycle.warming = toward(cycle.warming, 0, 1 / 12);
     if (cycle.stage === 'build') {
-      const to = cycle.rush ? 1 : prefs.storm ? clamp(winter / full * 2 - 1, 0, 1) : 0;
-      cycle.strength = toward(cycle.strength, to, 1 / 12);
+      cycle.coming = prefs.storm && (cycle.coming || deepEnough());
+      cycle.strength = toward(cycle.strength, cycle.rush || cycle.coming ? 1 : 0, cycle.coming && !cycle.rush ? 1 / 240 : 1 / 12);
       if (cycle.strength === 1) enterStage('storm', { byHand: cycle.rush });
     } else {
       cycle.strength = toward(cycle.strength, 1, 1 / 12);
@@ -398,15 +405,18 @@
   }
   // t = 1: snow stays on the ground. high, low = how warm the pines, and the air at the ground, still are
   function seasonAt() {
-    if (cycle.warming === 0) return seasonOf(winter);
-    const now = seasonOf(winter), start = seasonOf(0), k = ease(0, 1, cycle.warming);
+    if (cycle.warming === 0) return seasonOf(winter, cooled(1));
+    const now = seasonOf(winter, cooled(1)), start = seasonOf(0, 0), k = ease(0, 1, cycle.warming);
     for (const key in now) now[key] = mix(now[key], start[key], k);
     return now;
   }
-  function seasonOf(winter) {
+  // The snowfall picks up first, to its full calm strength by half the time; only then has enough come down to cool anything
+  function seasonOf(winter, cold) {
     const t = prefs.groundAfter > 0 ? winter / (prefs.groundAfter * 60) : 2;
-    return { flow: 1 + 0.8 * ease(0.06, 0.22, t) + ease(0.42, 0.6, t) + 1.4 * ease(0.75, 1.2, t), reach: ease(0.06, 0.22, t), high: 1 - ease(0.4, 0.55, t), low: 1 - ease(0.6, 1, t) };
+    return { flow: 1 + 0.8 * ease(0.06, 0.16, t) + ease(0.2, 0.32, t) + 1.4 * ease(0.38, 0.5, t), reach: ease(0.06, 0.16, t), high: 1 - ease(0.4, 0.55, cold), low: 1 - ease(0.6, 1, cold) };
   }
+  // How far a surface has cooled, 1 = snow stays. `share` = how much snow it takes, against the ground
+  function cooled(share) { return prefs.groundAfter > 0 ? fallen / (COLD * prefs.groundAfter / 10 * share) : 2; }
   let season = seasonAt();
   // Snow landing on open ground, px/s, for a snowfall of `f` times the normal. Sparse flakes weigh about what they show;
   // in a blizzard each counts for less, or the page would be full within a minute
@@ -421,11 +431,10 @@
   // Share of the snowfall that the box and the branches catch: only the big flakes land there
   const catching = () => Math.min(1, prefs.caught * 0.013);
   // ---- melting: every surface starts warm and cools at its own pace: tips of the branches, their thick ends, message box, ground
-  const SHARE = { tip: 0.25, trunk: 0.5, box: 0.6, ground: 0.9 };
-  // How fast a bare surface melts snow, px/s: 10 at first, 0.03 (snow begins to stay) at `share` of the time the ground takes
+  const SHARE = { tip: 0.56, trunk: 0.72, box: 0.84, ground: 1 };
+  // How fast a bare surface melts snow, px/s: 10 at first, 0.03 (snow begins to stay) once cooled
   function heat(share) {
-    const t = prefs.groundAfter > 0 ? winter / (prefs.groundAfter * 60 * share) : Infinity;
-    return 10 * Math.exp(-Math.min(14, 5.8 * t ** 1.7) * (1 - ease(0, 1, cycle.warming)));
+    return 10 * Math.exp(-Math.min(14, 5.8 * cooled(share) ** 2) * (1 - ease(0, 1, cycle.warming)));
   }
   const limbHeat = (l, i) => heat(mix(SHARE.tip, SHARE.trunk, clamp((l.half[i] - 2) / 14, 0, 1)));
   // What is left of `h` px of snow after dt. It melts from below, faster under more weight, so depth levels off instead of climbing.
@@ -535,7 +544,7 @@
     x = x < 0 ? -x : x >= area.w ? 2 * area.w - 2 - x : x;
     const m = weight * d * d;
     touchSurface(ground, x, d, f);
-    if (season.low > 0) { const chill = chilled(), cooled = Math.exp(-heat(SHARE.ground)); for (let i = Math.max(0, x - 14 | 0); i < Math.min(ground.w, x + 14); i++) chill[i] += m / 28 * 1.5 * cooled; }
+    if (season.low > 0) { const chill = chilled(), cold = Math.exp(-heat(SHARE.ground)); for (let i = Math.max(0, x - 14 | 0); i < Math.min(ground.w, x + 14); i++) chill[i] += m / 28 * 1.5 * cold; }
   }
   // While the ground is warm, small gusts close to it sweep the flakes together in a few places that change
   let gusty = null;
@@ -957,12 +966,12 @@
   air.lean = air.walk;
   const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(Math.random() * 2 * Math.PI);
   function stepAir(dt) {
-    const slow = Math.exp(-dt / 50), quick = Math.exp(-dt / 2.5);
+    const s = cycle.strength, slow = Math.exp(-dt / mix(50, 30, s)), quick = Math.exp(-dt / mix(2.5, 1.6, s));
     air.walk = air.walk * slow + Math.sqrt(1 - slow * slow) * gauss();
     air.lean += (air.walk - air.lean) * (1 - Math.exp(-dt / 8));
     air.gust = air.gust * quick + Math.sqrt(1 - quick * quick) * gauss();
     const steady = 95 * Math.tanh(1.3 * air.lean);
-    air.steady = steady; air.speed = steady + air.gust * (3 + 0.2 * Math.abs(steady));
+    air.steady = steady; air.speed = steady + air.gust * (3 + mix(0.2, 0.28, s) * Math.abs(steady));
   }
 
   // ---- airflow over the bottom snow: a small 2-D fluid model (after Stam, "Stable Fluids") with the snow as solid ground.
@@ -1009,6 +1018,8 @@
       const a = rand(0, n), size = rand(1.8, 4.5);
       eddies.push({ a, b: high(a) + size * rand(0.5, 1.6), size, turn: (Math.random() < 0.6 ? 1 : -1) * rand(120, 260) * CFG.swirl, t: 0 });
     }
+    // More of them higher up as the storm grows: they only stir the falling flakes
+    if (Math.random() < cycle.strength * dt * 1.7 * area.w / 1400) eddies.push({ a: rand(0, n), b: rand(Math.min(m * 0.3, 8), m * 0.9), size: rand(2, 4), turn: (Math.random() < 0.5 ? 1 : -1) * rand(150, 320) * CFG.swirl, t: 0 });
     for (const e of eddies) {
       e.t += dt; e.a += k * read(u, row, n, m, e.a, e.b - 0.5); e.b += k * read(v, row, n, m, e.a - 0.5, e.b);
       const push = e.turn * dt * Math.sin(Math.PI * Math.min(1, e.t)) * 1.6 / e.size, far = e.size * 2.5;
@@ -1175,10 +1186,10 @@
     stepWeather(dt); stepAir(dt);
     const s = cycle.strength, power = prefs.stormPower / 100;
     falling = weather.flow * season.flow + stormy;
-    const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * falling));
+    const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (falling - (1 - CFG.stormFlakes) * stormy)));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
     stepSquall(dt, s);
-    const wind = mix(weather.wind + power * s * s * air.speed, squall.way * (190 + 22 * air.gust), squall.up);
+    const wind = mix(weather.wind + power * s ** 1.4 * air.speed, squall.way * (190 + 22 * air.gust), squall.up);
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
     const small = passes(slow, faster), lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     airflow = wind; sinking = { slow, faster, lift };
@@ -1257,7 +1268,7 @@
   }
   // Flakes grow with the snowfall (user): `least` + `more` * near
   function flakeSize() {
-    const largest = mix(prefs.sizeStart, prefs.sizeStorm, 0.3 * clamp((season.flow - 1) / 3.2, 0, 1) + 0.7 * cycle.strength) * look.size;
+    const largest = mix(prefs.sizeStart, prefs.sizeMost, 0.3 * clamp((season.flow - 1) / 3.2, 0, 1) + 0.7 * cycle.strength) * look.size;
     return { least: largest * 0.6, more: largest * 0.4 };
   }
   function drawFlakes(c) {
@@ -2859,5 +2870,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { storm: callStorm, melt: callThaw, version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, winter, cycle, season, stuck, heat: { tip: heat(SHARE.tip), trunk: heat(SHARE.trunk), box: heat(SHARE.box), ground: heat(SHARE.ground) }, falling, drift, ground, balls, crumbs, flakes, box, area, held, gripped, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { storm: callStorm, melt: callThaw, version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, winter, fallen, cycle, season, stuck, heat: { tip: heat(SHARE.tip), trunk: heat(SHARE.trunk), box: heat(SHARE.box), ground: heat(SHARE.ground) }, falling, drift, ground, balls, crumbs, flakes, box, area, held, gripped, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();

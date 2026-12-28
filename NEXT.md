@@ -24,7 +24,23 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## Handoff, 2026-12-28 (v0.50.0, pushed): start here
+## Handoff, 2026-12-28 (v0.51.0, pushed): start here
+
+**The user's words:** asked for a breakdown of every part over time in px/s (melting per surface, its shape, snowfall in the same unit). "Accumulation begins before the snow has begun to fall very hard at all, and I think this should be reversed": melting stays fast, the snow picks up and drives the melting down; accumulation from about normal snowfall on; the rate stays there a while; the blizzard starts at 20-30 px on the ground. Then: the blizzard costs much CPU, so use larger flakes, faster wind that changes more often, more swirls; "there is no actual blizzard event, it all just picks up speed over time until it is basically a blizzard".
+
+**Done:** all of it; rules in `docs/SNOW.md`. Setting `stormAt` replaced by `stormDepth`, `sizeStorm` by `sizeMost`. Blizzard frame on the local page, same wind, two runs: 7.9 -> 5.3 and 8.2 -> 6.4 ms. Hills last as before in 2 x 2 h.
+
+**Not tested:** claude.ai itself, LibreWolf, light mode.
+
+**Tune:** `COLD`, `SHARE`, 5.8 in `heat`; steps in `seasonOf`; 240 s in `stepCycle`; `CFG.stormFlakes`; tau in `stepAir`; 1.7 in `stepFlow` (swirls high up).
+
+**CPU, what is left:** blown grains ~2 ms, flakes ~2.5, trees ~0.5.
+
+**Known, older than v0.50.0:** with "Depth at the bottom" 0 % the ground heights become NaN in a blizzard; no visible harm seen, cause not looked for.
+
+**Nothing in progress. Next step:** the user's verdict on v0.51.0 and v0.50.0.
+
+## Handoff, 2026-12-28 (v0.50.0, pushed)
 
 **The user's words:** "I would like to be able to grab a tree branch and shake it to knock off some of the snow"; the mouse near it makes it wiggle, but moving fast across it should do more, "almost the same as if I were shaking it".
 
