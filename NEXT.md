@@ -44,13 +44,13 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **Simulated (`test/squall.js`, v0.44.0):** starts by itself 11 times in 4 h at both 100 % and 500 % build-up (every ~20-25 min), always ends at 0.33-0.34 of full after 72-137 s; mean 37 px left; 500 % with 5 pines goes from ~145-170 px. Input ends it in ~8 s. "Blown around by wind" 0 plus the button works.
 
-**In progress, v0.45.0 (on disk, NOT committed or pushed):** after a gust the bottom rose 37 -> 61 px in a minute. Presumed cause: `clearControls` melted drifting snow around "Recents" into `owed`, which returns to the page; now it does not while `squall.up` >= 0.1. The repeat test was running at this point (`.claude-temp/one.txt`, `long100.txt`, `long500.txt`). **Next:** check in `one.txt` that the depth after the gust rises only a few px per minute (with trees somewhat more) and that the long runs still have gusts; then commit and push v0.45.0. If it still jumps, look for what else fills `ground.owed` or `ground.wait` during a gust.
+**Done, v0.45.0:** after a gust the bottom jumped 37 -> 61 px in a minute, because `clearControls` melted drifting snow around "Recents" into `owed`, which returns to the page. Not during a gust any more: 36 -> 40 px. Repeated 4 h runs: 11 gusts each, all ending at 0.33-0.34 after 74-142 s.
 
 **Not tested:** light mode, claude.ai itself, LibreWolf's speed during a gust.
 
 **User, 2026-12-28:** temporary files go in `.claude-temp/` in the project, never `/tmp` (now in the global `CLAUDE.md`). Running `node test/squall.js` is approved.
 
-**Last question to the user:** whether that test may run; answered yes. None open. Waiting to hear how the gust looks.
+**Asked last:** which defaults the user wants to change, and to what (they want to change some; got a description of the first hour on defaults). Not answered yet. Know before doing it: `stormCurve` picks the slow original curve when the times equal `DEFAULTS`, so new default times need that changed too; saved settings hold every key, so new defaults do not reach a browser where any setting was ever changed. Also waiting to hear how the gust looks.
 
 **Next step:** none open on speed. The trees are now the slowest row in LibreWolf (3.6 ms): take that up with the user's own tree changes.
 

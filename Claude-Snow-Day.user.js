@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.44.0
+// @version     0.45.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -333,7 +333,7 @@
   function clearControls(dt) {
     if (!controls.length) return;
     const k = 1 - Math.exp(-dt / 0.4), { room } = goals();
-    for (let i = 0; i < ground.w; i++) { const over = ground.h[i] - room[i]; if (over > 0) { ground.h[i] -= over * k; ground.owed = (ground.owed || 0) + over * k; } }
+    for (let i = 0; i < ground.w; i++) { const over = ground.h[i] - room[i]; if (over > 0) { ground.h[i] -= over * k; if (squall.up < 0.1) ground.owed = (ground.owed || 0) + over * k; } }
   }
   const softMin = (a, b) => Math.max(0, Math.min(a, b) - 9 * Math.log(1 + Math.exp(-Math.abs(a - b) / 9)));
   // Ground snow banks up toward both sides of the page
