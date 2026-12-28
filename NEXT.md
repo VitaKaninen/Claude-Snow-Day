@@ -24,7 +24,13 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## Handoff, 2026-12-28 (v0.51.0, pushed): start here
+## Handoff, 2026-12-28 (v0.52.0, pushed): start here
+
+**User (screenshot of v0.51.0 on claude.ai):** the lower right branch got snow long after the others had dropped theirs several times, and from the trunk instead of the tip. **Done:** stacked limbs share the flakes (`docs/SNOW.md`, `CATCH`); simulated only (`test/limbs.js`, 3 runs each). Side effect: more snow reaches the ground, the blizzard starts ~1 min earlier (~17 min).
+
+**Nothing in progress. Next step:** the user's verdict on v0.50.0 to v0.52.0.
+
+## Handoff, 2026-12-28 (v0.51.0, pushed)
 
 **The user's words:** asked for a breakdown of every part over time in px/s (melting per surface, its shape, snowfall in the same unit). "Accumulation begins before the snow has begun to fall very hard at all, and I think this should be reversed": melting stays fast, the snow picks up and drives the melting down; accumulation from about normal snowfall on; the rate stays there a while; the blizzard starts at 20-30 px on the ground. Then: the blizzard costs much CPU, so use larger flakes, faster wind that changes more often, more swirls; "there is no actual blizzard event, it all just picks up speed over time until it is basically a blizzard".
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.51.0
+// @version     0.52.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -455,6 +455,8 @@
   const STAY = 0.55;
   const heatUnder = (e) => (e.on === drift ? heat(SHARE.box) : e.on === ground ? heat(SHARE.ground) * (1 - 0.9 * Math.min(1, chilled()[clamp(e.at | 0, 0, ground.w - 1)])) : limbHeat(e.on, e.at));
   const depthUnder = (e) => (e.on.load ? e.on.load[e.at] : e.on.at(e.at));
+  // Limbs take fewer flakes than their share of the snow, so each brings more
+  const LIMB_GAIN = 1.55;
   function join(e) {
     const m = weight * e.d * e.d * e.left;
     if (e.on.load) {
@@ -462,7 +464,7 @@
       const { load, n } = e.on;
       let i = e.at;
       for (const k of [Math.max(2, i - 1), Math.min(n, i + 1)]) if (load[i] - load[k] > 1.2) i = k;
-      load[i] += m / CELL;
+      load[i] += m * LIMB_GAIN / CELL;
     } else e.on.flake(e.at, m, e.d);
   }
   function touchSurface(on, at, d, f, shift = 0) {
@@ -1221,7 +1223,7 @@
         if (f.y > area.h - low[x < 0 ? 0 : x >= area.w - 1 ? low.length - 1 : x | 0] + 1) { if (season.reach > 0.5) landFlake(x, d, f); gone = true; }
         else if (f.near >= small) {
           if (f.y + area.y > roof && from <= box.y + 8 && overBox(over) && f.y + area.y > driftTop(over) + 1) { touchSurface(drift, over - box.x, d, f); gone = true; }
-          else if (f.seed * 13.7 % 1 < 0.7) gone = landOnLimb(roofs, x, f.y, d, f);
+          else gone = landOnLimb(roofs, x, f.y, d, f);
         } else if (trees.length) gone = landOnBough(f, x, weight * d * d);
       }
       if (gone) { enter(f, blown, slow + faster * f.near + lift); f.spent = Math.random() * flakes.length > want; }
@@ -1949,9 +1951,17 @@
     }
     return roofs.list;
   }
+  // Share of the big flakes that each limb takes; with two of them one above the other, a tenth still falls through
+  const CATCH = 0.45;
   function landOnLimb(list, x, y, d, f) {
-    const k = Math.round(x / 4);
-    for (const r of list) if (y >= r.y[k] && y < r.y[k] + 8) { const i = r.cell[k]; touchSurface(r.l, i, d, f, area.x + x - limbAt(r.o, r.l, i)[0]); return true; }
+    const k = Math.round(x / 4), lot = f.seed * 13.7 % 1 / CATCH | 0;
+    for (const r of list) if (y >= r.y[k] && y < r.y[k] + 8) {
+      // Each limb takes its own flakes, or the upper one leaves nothing for the one below
+      let above = 0;
+      for (const q of list) if (q.y[k] < r.y[k]) above++;
+      if (lot !== above) continue;
+      const i = r.cell[k]; touchSurface(r.l, i, d, f, area.x + x - limbAt(r.o, r.l, i)[0]); return true;
+    }
     return false;
   }
   // The small flakes, farther back, land on the pines; some pass between the boughs
