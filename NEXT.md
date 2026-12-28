@@ -40,6 +40,8 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **Done, v0.43.0:** LibreWolf drew 4x the needed pixels because it claims a 2x screen (`sharpness()`, numbers in `docs/SPEED.md`). User, same day: "That seems to have fixed it" (29.6 fps in LibreWolf, script 16 ms per frame).
 
+**Asked, 2026-12-28 (design question, nothing built):** strong wind should now and then blow most of the snow off the page, box and trees included, "sort of like a reset", not all of it; the user's second idea: 200 % wind and 500 % effect once enough snow lies there, back to normal once little is left. **Proposed, waiting for a yes:** a "clearing gust": armed when the bottom snow passes a random 80-98 % of its goal, starts at the next strong wind of a blizzard, keeps its direction at ~2x wind, ends at ~30 % snow left, fades over ~20 s; mouse input ends it like the blizzard; button and on/off in the settings. Traps: `force` is capped at 1.8, wear at 3.5-4 px/s, `CFG.grains` and `spare` hold wear back, and `owed`/`snowfall` puts blown-off snow back within 45 s: all need a gust case. Keep `weigh` (more grains, not heavier ones). Strong wind alone as trigger is far too frequent (roughly a fifth of a blizzard, estimated from `stepAir`).
+
 **Next step:** none open on speed. The trees are now the slowest row in LibreWolf (3.6 ms): take that up with the user's own tree changes.
 
 **Nothing in progress.** Not asked for, only mentioned: `WmiPrvSE.exe` keeps half a thread busy on this machine.
