@@ -28,7 +28,12 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **User:** wants to change how snowballs work when moving the mouse; asked for a test first: fresh page, "Add 10 minutes", push across the box's surface, watch the snow behind the cursor.
 **Seen on the local page (v0.53.0, 300 px/s, pointer at 0.6 of the depth):** the ball leaves a trench ~1 px deep in snow of 6 px; the snow it does not keep then pops up behind it, out of nothing, 30-148 px back, in 1 frame, mean 5.6 px high, on nearly every frame; tallest point 10 -> 17 px. Cause: `shovel(.., behind)`, `c = x - way * (radius + rand(6, 130))`.
-**Next step:** the user says how it should look. Suggested: ball takes a thin layer it touches, the rest stays where it lies.
+**The user's design (2026-12-28):**
+- Pointer low in deep snow: no ball, a bulldozer. Clear behind the pointer down to its level, slightly irregular; snow bunches up in front like dirt, and as the pile gets higher the moved area reaches further ahead, until one large pile slides along the box and falls off the far end.
+- Pointer across the top: a ball that rides on the surface, follows its shape, can be pushed up a hill and rolls down the other side. It picks up exactly what is removed behind it: a layer 1/5 of its radius deep. Tiny when small, much when big.
+- Worked out: ball area = its loose snow, so the radius grows 1/(10 pi) = ~3.2 px per 100 px rolled at any size, if the snow is at least r/5 deep.
+**Proposed to the user, no answer yet:** pointer in the top third of the snow (or just above it) = ball, lower = bulldozer; the choice holds until the stroke ends; the same at the bottom of the page.
+**Next step:** build it once the user says yes.
 
 ## Handoff, 2026-12-28 (v0.53.0, pushed): start here
 
