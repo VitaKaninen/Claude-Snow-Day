@@ -1,0 +1,15 @@
+# CPU use
+
+Measured in Chrome on claude.ai, 1647x942, the user's settings (bottom depth 200 %, 4 pines), 2026-12-28.
+
+- **Globals are slow under Tampermonkey: keep the `const { Math, performance, ... } = window, undefined = void 0` line at the top.** Without it `feel()` ran 7x slower on claude.ai than on the local page (105 against 15 ms per 300,000 calls), while plain `Math` in the page itself was as fast as anywhere. Blizzard frame ~60 -> 5.5 ms, calm 2.0 -> 0.8 ms. Any other global used in a per-frame or per-column loop goes on that line too. Presumed cause: the wrapper the script manager runs scripts in; not looked up. Not measured in LibreWolf.
+- **The local test page and `soak.js` never show this:** they load the script without the wrapper. Always time on claude.ai.
+- `drawGround` keeps the bottom snow as a picture (`bed`) and repaints it only when a column moved > 0.2 px or the shading changed.
+- `frontStill()` skips the front canvas while nothing on it can move (4 redraws a second then). Anything new that moves there must be added to its conditions.
+- Snow falling off trees and box (`dump`) does not count as busy, or a blizzard runs at 60 fps.
+- **Tried, no gain:** resting 20-24 ms on a timer instead of asking for every screen refresh. Chrome answers a late request at once with the previous refresh's time, so there are still two calls per frame.
+- **After v0.40.0, all of Chrome with this one tab, share of one core:** snow stopped 5 %, calm 25-30 %, full blizzard 54-63 % (readings vary by ~5 points). Script only: calm ~2-3 %, blizzard ~20 %. The rest is Chrome painting two page-sized canvases.
+- **What is left in a blizzard frame (local page, ms):** flakes drawn 3.4, flakes moved 1.5, airflow 0.9, crumbs drawn 0.9, `pile` 0.5, ground shading 0.4. Next big step: flakes as WebGL points.
+- The trees cost ~1.3 ms per frame while their limbs move (repaint of the limb pictures). Left alone: the user means to change the trees (2026-12-28).
+
+**How to measure:** wrap `requestAnimationFrame` in the page and add up the time of each call; set `claudeSnowDay.state.weather` (`wind`, `toWind`, `flow`, `toFlow`, `left = 1e9`) and `skip(9000)` for a blizzard. For parts, serve a copy with each function wrapped in a timer. For all of Chrome, take the CPU time column of `tasklist /v` twice, 20 s apart.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.39.0
+// @version     0.40.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -14,6 +14,9 @@
 
 (function () {
   'use strict';
+
+  // Keep: Tampermonkey makes every use of a global slow (docs/SPEED.md)
+  const { Math, performance, Infinity, Number, Object, Array, Map, Float32Array, Float64Array, Uint32Array, document } = window, undefined = void 0;
 
   const CFG = {
     paths: /^\/(new)?\/?$/,
@@ -2068,7 +2071,7 @@
       fresh = fresh * 0.968 + Math.max(0, s - was);
       shadow[i] = (0.53 * s + 0.37 * fresh) * strength * ease(1, 20, soft(i));
     }
-    const art = fits ? old : { w, c: canvas(w, high + 54), base: high + 40, h: new Float64Array(w), shadow: new Float32Array(w) };
+    const art = fits ? old : { w, c: canvas(w, high + 54), base: high + 40, look, h: new Float64Array(w), shadow: new Float32Array(w) };
     art.at = now;
     let from = fits ? w : 0, to = fits ? -1 : w - 1;
     if (fits) for (let i = 0; i < w; i++) if (Math.abs(h[i] - art.h[i]) > 0.6 || Math.abs(shadow[i] - art.shadow[i]) > 0.04) { if (from > i) from = i; to = i; }
@@ -2095,6 +2098,7 @@
       }
     }
     g.putImageData(img, from, 0);
+    art.turn = (art.turn || 0) + 1;
     return layer.art = art;
   }
 
@@ -2130,16 +2134,27 @@
     }
   }
 
+  // Kept as a picture, painted again only where it has visibly changed
+  let bed = null;
   function drawGround(c) {
     if (ground.peak() < 0.5) return;
-    const y = floorY(), art = shading(ground);
-    c.beginPath(); c.moveTo(area.x, y + 2);
-    for (let i = 0; i < ground.w; i += 2) c.lineTo(area.x + i, y - ground.h[i] + (ground.h[i] < 0.5 ? 2 : 0));
-    c.lineTo(area.x + area.w, y + 2); c.closePath();
-    c.fillStyle = look.body; c.fill();
-    c.save(); c.clip();
-    c.drawImage(art.c, area.x, y - art.base);
-    c.restore();
+    const { h, w } = ground, art = shading(ground), dpr = Math.min(2, devicePixelRatio || 1), W = back.width, H = back.height;
+    const key = [W, H, dpr, area.x, area.y, area.h, w].join(), rows = Math.min(H, Math.ceil((ground.peak() + 4) * dpr));
+    let fits = bed && bed.key === key && bed.art === art && bed.turn === art.turn && bed.c.height >= rows;
+    for (let i = 0; fits && i < w; i++) if (Math.abs(h[i] - bed.h[i]) > 0.2) fits = false;
+    if (!fits) {
+      if (bed?.key !== key || bed.c.height < rows) bed = { key, c: canvas(W, Math.min(H, rows + 30)) };
+      const g = bed.c.getContext('2d'), y = floorY(), up = H - bed.c.height;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, bed.c.height);
+      g.setTransform(dpr, 0, 0, dpr, -area.x * dpr, -area.y * dpr - up);
+      g.beginPath(); g.moveTo(area.x, y + 2);
+      for (let i = 0; i < w; i += 2) g.lineTo(area.x + i, y - h[i] + (h[i] < 0.5 ? 2 : 0));
+      g.lineTo(area.x + area.w, y + 2); g.closePath();
+      g.fillStyle = look.body; g.fill();
+      g.save(); g.clip(); g.drawImage(art.c, area.x, y - art.base); g.restore();
+      bed.h = h.slice(); bed.art = art; bed.turn = art.turn;
+    }
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(bed.c, 0, H - bed.c.height); c.restore();
   }
 
   function drawBall(c, b) {
@@ -2230,13 +2245,22 @@
     c.strokeStyle = '#d97757'; c.lineWidth = r * 0.09; c.lineJoin = 'round'; c.stroke();
   }
 
-  function draw() {
+  let frontAt = 0, frontKey = '';
+  // Whether nothing on the front canvas can have moved
+  function frontStill(now) {
+    const key = [front.width, front.height, area.x, area.y, box.x, box.y, box.w, balls.length, crumbs.length].join(), same = key === frontKey && drift.art?.look === look;
+    if (same && shown === 1 && !crumbs.length && !held && !pushed && now - lastBusy > 1500 && now - (drift.hot || 0) > 600 && now - frontAt < 250 && balls.every((o) => o.rest || o.on)) return true;
+    frontKey = key; frontAt = now;
+    return false;
+  }
+  function draw(now) {
     const b = back.getContext('2d'), f = front.getContext('2d');
     b.clearRect(area.x, area.y, area.w, area.h);
-    f.clearRect(area.x, area.y, area.w, area.h);
     drawTrees(b); drawOaks(b);
     drawFlakes(b);
     b.globalAlpha = shown; drawGround(b); b.globalAlpha = 1;
+    if (frontStill(now)) return;
+    f.clearRect(area.x, area.y, area.w, area.h);
     f.globalAlpha = shown;
     const order = [...balls].sort((p, q) => q.y - p.y), low = (o) => o.rest && !o.on && o !== held;
     order.filter(low).forEach((o) => drawBall(f, o));
@@ -2255,7 +2279,8 @@
     if (resting(now)) { asleep = true; return; }
     requestAnimationFrame(frame);
     const gap = now - last;
-    const busy = held || crumbs.some((p) => p.ride === undefined) || stir?.power > 60 || now - lastBusy < 1500;
+    // Snow falling off trees and box does not count, or a blizzard runs at 60 fps
+    const busy = held || crumbs.some((p) => p.ride === undefined && !p.dump) || stir?.power > 60 || now - lastBusy < 1500;
     if (gap < (busy ? 12 : 30)) return;
     last = now;
     if (!measure()) { check(); return; }
@@ -2272,7 +2297,7 @@
     scour(drift, box.x, box.y, goals().coat, dt); pile(dt); flurry(dt); stepTrees(dt); stepOaks(dt);
     stepCrumbs(dt); stepBalls(dt);
     if (balls.some((b) => Math.abs(b.vx) + Math.abs(b.spin) > 3 || (b.face && b.face < 3) || (b.hello > 0 && b.hello < WAVE) || b.hand.hold > 0 && b.hand.hold < 1)) lastBusy = now;
-    draw();
+    draw(now);
   }
 
   // Decide whether the snow belongs on this page right now

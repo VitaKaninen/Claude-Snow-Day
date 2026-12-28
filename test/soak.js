@@ -23,7 +23,7 @@ Object.assign(globalThis, { window: globalThis, document: doc, Element, innerHei
   getComputedStyle: () => ({ borderTopLeftRadius: '14px', backgroundColor: 'rgb(26,26,26)' }), matchMedia: () => ({ matches: true }), DOMParser: class { parseFromString() { return { documentElement: new Element() }; } },
   requestAnimationFrame: (f) => next.push(f), localStorage: { getItem: () => null, setItem: nothing } });
 let every = null; globalThis.setInterval = (f) => { every = f; };
-(0, eval)(fs.readFileSync(script, 'utf8').replace(/^    draw\(\);$/m, ''));
+(0, eval)(fs.readFileSync(script, 'utf8').replace(/^    draw\(now\);$/m, ''));
 const S = claudeSnowDay, step = (s) => { for (const end = now + s * 1000; now < end;) { now += 33.4; const run = next; next = []; for (const f of run) f(now); } };
 every(); S.CFG.maxFlakes = 0; S.prefs.groundScale = +depth; S.prefs.stormAfter = 0; S.prefs.stormFull = 0.05;
 for (const k in set) if (k in S.prefs) S.prefs[k] = set[k]; else if (k in S.CFG) S.CFG[k] = set[k];
