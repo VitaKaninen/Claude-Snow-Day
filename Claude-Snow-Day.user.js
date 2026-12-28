@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.42.0
+// @version     0.43.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -385,6 +385,21 @@
   let pushed = null, pushWay = 1, gathered = 0, tossed = 0;
   let held = null, running = false, last = 0, clock = 0, shown = 0, lastInput = performance.now(), lastBusy = 0, lastLayout = 0;
 
+  // Canvas pixels per page pixel. LibreWolf's fingerprinting protection always claims 2; its coarse clock gives it away
+  let falseTwo = null;
+  function sharpness() {
+    const claimed = window.devicePixelRatio || 1;
+    if (claimed !== 2) return Math.min(2, claimed);
+    falseTwo ??= clockStep(1) > 10;
+    return falseTwo ? 1 : 2;
+  }
+  // Smallest step of the browser's clock, 0 if it stands still
+  function clockStep(tries) {
+    let least = Infinity;
+    for (let k = 0; k < tries; k++) { const a = performance.now(); let b = a; for (let n = 0; b === a && n < 5e6; n++) b = performance.now(); least = Math.min(least, b - a); }
+    return least;
+  }
+
   // ---- finding the page parts
 
   // The rounded, opaque box around the prompt editor
@@ -655,7 +670,7 @@
     if (Math.round(w) !== ground.w) ground = area.w ? ground.resized(w) : new Layer(w, Math.random() * 99);
     Object.assign(area, { x: a.x, y: a.y, w, h });
     Object.assign(box, { x: c.x, y: c.y, w: c.width, h: c.height });
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = sharpness();
     for (const v of [back, front]) {
       const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
       if (v.width !== pw || v.height !== ph) { v.width = pw; v.height = ph; v.style.width = `${w}px`; v.style.height = `${h}px`; }
@@ -1005,7 +1020,7 @@
     }
   }
   function drawFlakes(c) {
-    const heavy = flakes.length > CFG.onePicture ? openSky() : null, dpr = Math.min(2, devicePixelRatio || 1);
+    const heavy = flakes.length > CFG.onePicture ? openSky() : null, dpr = sharpness();
     const small = Math.min(prefs.sizeMin, prefs.sizeMax) * look.size, more = Math.abs(prefs.sizeMax - prefs.sizeMin) * look.size;
     const late = clamp((clock - prefs.groundAfter * 60) / 5, 0, 1), high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
     const l = box.x - 2, r = box.x + box.w + 2, top = box.y - 2, foot = box.y + box.h + 2;
@@ -1541,7 +1556,7 @@
   }
   // Each tree is kept as a picture, painted again only once it has visibly moved or its snow has changed
   function drawTrees(c) {
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = sharpness();
     c.globalAlpha = shown;
     for (const t of trees) {
       const wide = Math.ceil(t.boughs[0].long * 1.3 + t.tall * 0.12 + 12), high = Math.ceil(t.tall + 14), foot = Math.ceil(t.root + 40), left = area.x + t.x - wide, top = floorY() - t.root - high;
@@ -1682,7 +1697,7 @@
     for (const o of oaks) for (const l of o.limbs) for (let i = 4; i <= l.n; i += 2) { const [a, b] = limbAt(o, l, i); if (Math.abs(a - x) < 7 && y < b + l.half[i] + 8 && y > b - l.half[i] - l.load[i] - 10 && l.load[i] > 2) { shed(o, l, i, 1); l.dip += 20 * i / l.n; return; } }
   }
   function drawOaks(c) {
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = sharpness();
     const repaint = (art, paint) => {
       const g = art.c.getContext('2d'), { x, y, w } = art;
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, art.c.width, art.c.height); g.setTransform(dpr, 0, 0, dpr, -x * dpr, -y * dpr);
@@ -2183,7 +2198,7 @@
   let bed = null;
   function drawGround(c) {
     if (ground.peak() < 0.5) return;
-    const { h, w } = ground, art = shading(ground), dpr = Math.min(2, devicePixelRatio || 1), W = back.width, H = back.height;
+    const { h, w } = ground, art = shading(ground), dpr = sharpness(), W = back.width, H = back.height;
     const key = [W, H, dpr, area.x, area.y, area.h, w].join(), rows = Math.min(H, Math.ceil((ground.peak() + 4) * dpr));
     let fits = bed && bed.key === key && bed.art === art && bed.turn === art.turn && bed.c.height >= rows;
     for (let i = 0; fits && i < w; i++) if (Math.abs(h[i] - bed.h[i]) > 0.2) fits = false;
@@ -2329,12 +2344,6 @@
     const t = performance.now();
     watch.now[name] = (watch.now[name] || 0) + t - watch.at; watch.at = t;
   }
-  // Smallest step of the browser's clock
-  function clockStep() {
-    let least = Infinity;
-    for (let k = 0; k < 5; k++) { const a = performance.now(); let b = a; while (b === a) b = performance.now(); least = Math.min(least, b - a); }
-    return least;
-  }
   // Shows or removes a live table: ms per frame for each part, mean of the last 30 s
   function toggleTiming() {
     if (watch) { watch.port.close(); watch.box.remove(); watch = null; return; }
@@ -2343,7 +2352,7 @@
     const copy = el('button', plain, 'Copy'), restart = el('button', plain, 'Start over'), close = el('button', plain, 'Close');
     const box = el('div', `position:fixed;z-index:9998;top:${Math.round(area.y + 52)}px;left:${Math.round(area.x + 12)}px;padding:10px 12px;border:1px solid #45475a;border-radius:10px;background:#1e1e2e;color:#cdd6f4;color-scheme:dark`, '', text, copy, restart, close);
     const fresh = () => ({ from: performance.now(), sums: {}, frames: 0, flakes: 0, grains: 0, calls: 0 });
-    const step = clockStep(), { port1, port2 } = new MessageChannel();
+    const step = clockStep(5), { port1, port2 } = new MessageChannel();
     let blocks = [], block = fresh();
     restart.onclick = () => { blocks = []; block = fresh(); text.textContent = 'Measuring...'; };
     copy.onclick = () => navigator.clipboard.writeText(text.textContent).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); }, () => { getSelection().selectAllChildren(text); copy.textContent = 'Press Ctrl+C'; });

@@ -15,6 +15,19 @@ Measured in Chrome on claude.ai, 1647x942, the user's settings (bottom depth 200
 - **What is left in a blizzard frame (local page, ms):** flakes drawn 3.4, flakes moved 1.5, airflow 0.9, crumbs drawn 0.9, `pile` 0.5, ground shading 0.4.
 - The trees cost ~1.3 ms per frame while their limbs move (repaint of the limb pictures). Left alone: the user means to change the trees (2026-12-28).
 
+**LibreWolf claims `devicePixelRatio` 2 on a 1x screen (fingerprinting protection, bugzilla 1554751): always use `sharpness()`, never `devicePixelRatio`.** It takes 2 as false when the clock step is above 10 ms; a real 2x screen under that protection is drawn at 1x, softer. Readout from the user's LibreWolf, v0.42.0, canvas 2938x1848 on a 1920x1080 screen, 4600 flakes, ms per frame:
+
+| | blizzard alone | 10 minutes of snow first |
+|---|---|---|
+| script in all | 60.3 (16.4 fps) | 61.5 (14.4 fps) |
+| box snow and balls drawn | 25.0 | 0.6 |
+| trees drawn | 0.7 | 20.3 |
+| flakes: put together / copied / drawn | 9.4 / 4.2 / 12.1 | 8.7 / 4.6 / 12.3 |
+| bottom snow drawn | 6.6 | 10.2 |
+| grains drawn | 0.5 | 0.8 |
+
+Drawing cost there goes by area, and most of it lands in our own rows, not in "BROWSER PAINTING". A delayed cost can land in a neighbouring row (the 25 and the 20 swap places), so don't trust one row alone.
+
 **Speed readout (v0.42.0):** settings window, "Show the speed readout", or `claudeSnowDay.timing()`. Mean of the last 30 s per part (`lap(name)` books the time since the previous lap; put one after any new part of `frame`/`draw`).
 - "browser offers" = calls of `frame` per second. Below ~30 the page or browser is late; the script skips frames only above that.
 - "BROWSER PAINTING" = from the end of our frame to the next message task: painting on the page's thread plus any other task that got in between. Canvas work the browser puts off lands there or in another process, not in the "drawn" rows.

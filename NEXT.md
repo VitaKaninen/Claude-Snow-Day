@@ -38,7 +38,9 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **User, 2026-12-28:** LibreWolf runs at maybe 10-15 fps, Chrome at 30 or more (seen by eye).
 
-**Waiting for:** the user's copied readout from LibreWolf in a blizzard (the tools here cannot run LibreWolf). **Next step:** fix what it shows; its page process uses about one full thread, cause unknown. Suspects: copying the page-sized flake picture (`putImageData`, `drawImage`), the blown grains drawn singly, script time.
+**Done, v0.43.0:** LibreWolf drew 4x the needed pixels because it claims a 2x screen (`sharpness()`, numbers in `docs/SPEED.md`). Tried only with a simulated LibreWolf (the tools here cannot run it).
+
+**Waiting for:** the user's new readout from LibreWolf, blizzard alone and "Add 10 minutes of snow" first, then blizzard (user: the second is the slow one). Canvas should read about 1469x924. **Next step if still under 30 fps:** the slowest row; "trees: drawn" waits for the user's own tree changes.
 
 **Nothing in progress.** Not asked for, only mentioned: `WmiPrvSE.exe` keeps half a thread busy on this machine.
 
