@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.49.0
+// @version     0.50.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -1864,7 +1864,7 @@
         if (i <= n) twigs.push({ i, turn: d(2) < 0.72 ? rand(0.55, 1.15) : rand(-0.7, -0.35), long: (34 + 70 * d(3)) * Math.min(1, k + 0.2), wide: Math.max(1.6, half[i] * 0.36), seed: d(4) * 50 });
       }
       const holds = half.map((v) => 3 + 2.1 * v ** 0.78);
-      return { at, half, n, twigs, holds, load: new Float64Array(n + 1), grip: holds.map(() => rand(0.75, 1.3)), flex: 0, dip: 0, due: [], falls: 0, seed };
+      return { at, half, n, twigs, holds, load: new Float64Array(n + 1), grip: holds.map(() => rand(0.75, 1.3)), flex: 0, dip: 0, sway: 0, swing: 0, shake: 0, hitAt: -9, due: [], falls: 0, seed };
     };
     const base = W - 95 * k, limbs = way > 0 ? [
       limb([[W - 55 * k, 0.31 * H], [W - 270 * k, 0.18 * H], [mix(W, W * 0.66, Math.min(1.3, size)), 0.12 * H], [mix(W, W * 0.5, Math.min(1.4, size)), 0.205 * H]], 27 * k, 3.5, 3),
@@ -1888,6 +1888,7 @@
   const loosened = (turn) => squall.up * ease(4 + 7 * turn, 22 + 7 * turn, squall.t);
   function stepOaks(dt) {
     growOaks();
+    if (gripped && !oaks.includes(gripped.o)) drop();
     const gust = 1 - 0.12 * ease(60, 130, Math.abs(airflow));
     let turn = 0;
     for (const o of oaks) {
@@ -1897,7 +1898,12 @@
         const hold = gust * (1 - 0.85 * loosened(++turn));
         for (let i = 0; i <= l.n; i++) { weight += l.load[i] / l.holds[i] * (i / l.n); all += l.load[i] * i; most += l.holds[i] * i; }
         const want = weight / l.n * 44 * o.k + clamp(airflow / 95, -1.5, 1.5) * 2.5 * (0.5 + noise(clock * 0.7, l.seed));
-        l.dip += ((want - l.flex) * 38 - l.dip * 2.2) * dt; l.flex += l.dip * dt;
+        if (gripped?.l === l) pull(o, l, dt);
+        else {
+          l.dip += ((want - l.flex) * 38 - l.dip * 2.2) * dt; l.flex += l.dip * dt;
+          l.swing += (-l.sway * 60 - l.swing * 3) * dt; l.sway += l.swing * dt;
+        }
+        rattle(o, l, dt);
         // Snow evens out a little along the limb
         for (let i = 1; i <= l.n; i++) { const m = (l.load[i] - l.load[i - 1]) * Math.min(0.3, 0.02 * dt); l.load[i] -= m; l.load[i - 1] += m; }
         for (let i = l.n; i >= 6; i--) if (l.load[i] > l.holds[i] * l.grip[i] * hold) { shed(o, l, i, 1); break; }
@@ -1911,7 +1917,7 @@
   const leanAt = (o, y) => o.lean * Math.max(0, 1 - y / area.h) ** 1.6;
   // Where cell i of a limb is, with the limb bent by its snow and carried along by the leaning trunk
   function limbPoint(o, l, i) {
-    const [x0, y0] = l.at[0], turn = 1.6 * o.lean / area.h * Math.max(0, 1 - y0 / area.h) ** 0.6, dx = l.at[i][0] - x0, dy = l.at[i][1] + l.flex * (i / l.n) ** 2 - y0, a = Math.cos(turn), b = Math.sin(turn);
+    const [x0, y0] = l.at[0], turn = 1.6 * o.lean / area.h * Math.max(0, 1 - y0 / area.h) ** 0.6, dx = l.at[i][0] + l.sway * (i / l.n) ** 2 - x0, dy = l.at[i][1] + l.flex * (i / l.n) ** 2 - y0, a = Math.cos(turn), b = Math.sin(turn);
     return [x0 - leanAt(o, y0) + dx * a + dy * b, y0 - dx * b + dy * a];
   }
   const limbAt = (o, l, i) => { const [x, y] = limbPoint(o, l, i); return [o.way > 0 ? area.x + x : area.x + area.w - x, area.y + y]; };
@@ -1968,13 +1974,54 @@
     }
     if (m < 15) return;
     l.falls++; l.dip -= Math.min(60, m * 0.035) * (i / l.n); l.log = [...(l.log || []).slice(-199), [Math.round(clock), +(i / l.n).toFixed(2), Math.round(m)]];
-    drops(m, (s) => { const [x, y] = limbAt(o, l, parts[Math.min(parts.length - 1, s * parts.length | 0)]); return [x + rand(-4, 4), y - l.half[i] * 0.4]; }, airflow * mix(0.12, 0.4, squall.up), mix(mix(0.12, 0.35, ease(20, 110, Math.abs(airflow))), 0.8, squall.up));
+    const flung = Math.min(1, l.shake / 2000) * (i / l.n) ** 2;
+    drops(m, (s) => { const [x, y] = limbAt(o, l, parts[Math.min(parts.length - 1, s * parts.length | 0)]); return [x + rand(-4, 4), y - l.half[i] * 0.4]; }, airflow * mix(0.12, 0.4, squall.up) + clamp(l.swing * o.way * flung * 0.4, -90, 90), mix(mix(0.12, 0.35, ease(20, 110, Math.abs(airflow))), 0.8, squall.up));
     // A heavy fall jolts the limb, and what was nearly ready farther out comes down too
     if (m > 700) for (let c = b + 6; c <= l.n; c += 10) if (l.load[c] > l.holds[c] * 0.4 && Math.random() < 0.8) l.due.push({ i: c, t: rand(0.15, 0.7) });
   }
-  function brushOaks(x, y, speed) {
-    if (speed < 250) return;
-    for (const o of oaks) for (const l of o.limbs) for (let i = 4; i <= l.n; i += 2) { const [a, b] = limbAt(o, l, i); if (Math.abs(a - x) < 7 && y < b + l.half[i] + 8 && y > b - l.half[i] - l.load[i] - 10 && l.load[i] > 2) { shed(o, l, i, 1); l.dip += 20 * i / l.n; return; } }
+  // The cell of the nearest limb, or its snow, that the line from one point to another touches
+  function limbUnder(x0, y0, x1, y1, room) {
+    const dx = x1 - x0, dy = y1 - y0, long = dx * dx + dy * dy;
+    let best = null, least = 0;
+    for (const o of oaks) for (const l of o.limbs) for (let i = 4; i <= l.n; i++) {
+      const [x, b] = limbAt(o, l, i), y = b - l.load[i] / 2, t = long ? clamp(((x - x0) * dx + (y - y0) * dy) / long, 0, 1) : 0;
+      const gap = Math.hypot(x0 + dx * t - x, y0 + dy * t - y) - l.half[i] - l.load[i] / 2 - room;
+      if (gap < least) { least = gap; best = { o, l, i }; }
+    }
+    return best;
+  }
+  // A passing pointer knocks snow off a limb; the faster it goes, the harder the limb is hit and shaken
+  function brushOaks(x0, y0, x1, y1, speed) {
+    const hit = speed >= 250 && !gripped && !held && limbUnder(x0, y0, x1, y1, 5);
+    if (!hit) return;
+    const { o, l, i } = hit, u = i / l.n;
+    if (l.load[i] > 2) shed(o, l, i, 1);
+    if (clock - l.hitAt < 0.12) return;
+    l.hitAt = clock;
+    const power = ease(250, 1500, speed), far = Math.hypot(x1 - x0, y1 - y0) || 1, kick = (20 + 560 * power) * (0.25 + 0.75 * u);
+    l.dip = clamp(l.dip + kick * (y1 - y0) / far, -600, 600);
+    l.swing = clamp(l.swing + kick * 0.5 * o.way * (x1 - x0) / far, -200, 200);
+    l.shake = Math.min(6000, l.shake + 5500 * power * (0.4 + 0.6 * u));
+  }
+  // A limb in the hand follows it, elastic, and the rest of the tree trembles along
+  let gripped = null;
+  function pull(o, l, dt) {
+    const { i, dx, dy } = gripped, u = i / l.n, [x, y] = limbAt(o, l, i), k = 1 - Math.exp(-25 * dt), soft = (v, most) => most * Math.tanh(v / most);
+    const sideways = (mouse.x - dx - x) * o.way, down = l.flex + (mouse.y - dy - y) / (u * u), give = 110 * o.k * u ** -0.5;
+    const flex = l.flex + (clamp(soft(down, give), -90, 150) - l.flex) * k, sway = l.sway + (soft(l.sway + sideways / (u * u), 28 * o.k) - l.sway) * k;
+    const dip = (flex - l.flex) / dt, swing = (sway - l.sway) / dt, jerk = Math.abs(dip - l.dip) + 2 * Math.abs(swing - l.swing);
+    for (const other of o.limbs) if (other !== l) { other.dip += clamp((dip - l.dip) * 0.06, -40, 40); other.shake = Math.min(1500, other.shake + jerk * 0.1); }
+    o.push -= clamp(sideways * 0.6, -60, 60) * o.k * dt * 8;
+    l.shake = Math.min(6000, l.shake + jerk);
+    Object.assign(l, { flex, sway, dip, swing });
+  }
+  // Shaking frees snow in patches, the most toward the tip, where the limb moves farthest
+  function rattle(o, l, dt) {
+    l.shake *= Math.exp(-1.7 * dt);
+    const loose = ease(400, 3200, l.shake);
+    if (Math.random() > loose * 14 * dt) return;
+    const i = Math.round(mix(4, l.n, Math.sqrt(Math.random())));
+    if (l.load[i] > 1 && l.load[i] > l.holds[i] * l.grip[i] * (1 - loose * (0.45 + 0.55 * i / l.n))) shed(o, l, i, mix(0.6, 1, loose));
   }
   function drawOaks(c) {
     const dpr = sharpness();
@@ -2129,6 +2176,7 @@
   }
 
   function sweep(x0, y0, x1, y1) {
+    if (gripped) return;
     if (held) {
       const l = Math.min(x0, x1, held.x), r = Math.max(x0, x1, held.x);
       drift.dig(l - box.x, r - box.x, box.y - y1); plowGround(x0, y0, x1, y1, Math.max(20, held.r));
@@ -2242,8 +2290,15 @@
   }
   const ballUnder = (x, y) => balls.filter((b) => Math.hypot(b.x - x, b.y - y) < b.r + 4).sort((a, b) => a.y - b.y)[0];
 
-  function grab(x, y) {
+  function grab(x, y, inBox) {
     let b = ballUnder(x, y);
+    const limb = !b && !inBox && limbUnder(x, y, x, y, 6);
+    if (limb) {
+      const [a, c] = limbAt(limb.o, limb.l, limb.i);
+      gripped = Object.assign(limb, { dx: x - a, dy: y - c });
+      document.documentElement.style.cursor = 'grabbing';
+      return true;
+    }
     if (!b) {
       const layer = snowUnder(x, y);
       if (!layer) return false;
@@ -2258,8 +2313,9 @@
     return true;
   }
   function drop() {
-    if (!held) return;
-    held = null;
+    if (!held && !gripped) return;
+    if (gripped) { const { l } = gripped; l.dip = clamp(l.dip, -300, 300); l.swing = clamp(l.swing, -150, 150); }
+    held = gripped = null;
     document.documentElement.style.cursor = '';
   }
 
@@ -2765,24 +2821,24 @@
       mouse.vx = dx / dt; mouse.vy = dy / dt;
       follow(dx, dy, dt);
       wave(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed);
-      brush(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed); brushOaks(e.clientX, e.clientY, mouse.speed);
+      brush(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed); brushOaks(mouse.x, mouse.y, e.clientX, e.clientY, mouse.speed);
       const fromX = mouse.x, fromY = mouse.y;
       mouse.x = e.clientX; mouse.y = e.clientY;
       sweep(fromX, fromY, e.clientX, e.clientY);
     } else Object.assign(stroke, { vx: 0, vy: 0, kind: '', length: 0, fast: false });
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = now;
     lastBusy = performance.now();
-    if (held && !e.buttons) drop();
-    if (!held) {
+    if ((held || gripped) && !e.buttons) drop();
+    if (!held && !gripped) {
       const free = e.target instanceof Element && !e.target.closest(CONTROLS);
-      document.documentElement.toggleAttribute('data-snow-grab', free && !!(ballUnder(mouse.x, mouse.y) || snowUnder(mouse.x, mouse.y)));
+      document.documentElement.toggleAttribute('data-snow-grab', free && !!(ballUnder(mouse.x, mouse.y) || snowUnder(mouse.x, mouse.y) || !card?.contains(e.target) && limbUnder(mouse.x, mouse.y, mouse.x, mouse.y, 6)));
     }
   }, { passive: true, capture: true });
 
   addEventListener('mousedown', (e) => {
     if (!running || e.button || !(e.target instanceof Element) || e.target.closest(CONTROLS) || !host.contains(e.target)) return;
     mouse.x = e.clientX; mouse.y = e.clientY;
-    if (!grab(e.clientX, e.clientY)) return;
+    if (!grab(e.clientX, e.clientY, card?.contains(e.target))) return;
     e.preventDefault(); e.stopPropagation();
   }, true);
 
@@ -2803,5 +2859,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { storm: callStorm, melt: callThaw, version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, winter, cycle, season, stuck, heat: { tip: heat(SHARE.tip), trunk: heat(SHARE.trunk), box: heat(SHARE.box), ground: heat(SHARE.ground) }, falling, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { storm: callStorm, melt: callThaw, version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, winter, cycle, season, stuck, heat: { tip: heat(SHARE.tip), trunk: heat(SHARE.trunk), box: heat(SHARE.box), ground: heat(SHARE.ground) }, falling, drift, ground, balls, crumbs, flakes, box, area, held, gripped, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();
