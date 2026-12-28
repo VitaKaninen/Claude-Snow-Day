@@ -5,13 +5,14 @@
   const ground = () => S.state.ground, sum = (q) => [...q].reduce((a, b) => a + b, 0);
   const reset = () => {
     const g = ground();
-    for (const k of ['h', 'firm', 'rubble']) g[k].fill(0);
+    for (const k of ['h', 'firm']) g[k].fill(0);
     g.check = null; g.shaped = false; g.spare = g.owed = 0;
     S.skip(9000); S.skip(9000); step(3);
   };
+  let button = 0;
   const move = (x, y) => {
     px = x; py = y;
-    const e = new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y });
+    const e = new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: button });
     Object.defineProperty(e, 'timeStamp', { value: performance.now() });
     (document.elementFromPoint(x, y) || document.body).dispatchEvent(e);
   };
@@ -99,6 +100,25 @@
     sweep([[250, 700], [250, 830]], 1200); sweep([[200, 830], [330, 560]], 1800); step(0.1); shot('loose snow, slanted fling'); out.looseFling = { chunks: chunks(), all: S.state.crumbs.length };
     step(0.35); shot('0.35 s later'); step(4); shot('4 s later');
     sweep([[1250, 740], [900, 760]], 250); shot('slow push left'); step(3); shot('3 s later'); out.lost2 = snow - total();
+    film.style.display = 'block';
+    return out;
+  };
+  const press = (x, y) => { move(x, y); step(0.1); button = 1; (document.elementFromPoint(x, y) || document.body).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 })); };
+  const letGo = () => { button = 0; dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); };
+  // A snowball grabbed at the bottom, swiped to and fro through the snow, then dropped from a height
+  window.ballTest = (speed = 1500) => {
+    shots = 0;
+    const out = {}, snap = () => ground().h.slice();
+    reset(); base = snap(); worst = rise = 0; out.before = +crest().toFixed();
+    press(300, 800); out.held = !!S.state.held;
+    sweep([[300, 800], [1050, 805], [300, 800], [1050, 805]], speed); shot('3 swipes'); out.worst = +worst.toFixed(); out.rise = +rise.toFixed();
+    sweep([[1050, 805], [300, 800], [1050, 805], [300, 800]], speed); shot('6 swipes'); out.worst6 = +worst.toFixed(); out.rise6 = +rise.toFixed();
+    step(3); out.after = +crest().toFixed(); out.radius = +(S.state.held?.r || 0).toFixed();
+    sweep([[300, 800], [600, 480]], 700); step(1); shot('lifted'); const u = snap();
+    letGo(); step(0.55); shot('falling or just hit'); step(0.3); shot('0.3 s on'); step(3); shot('3 s on');
+    let top = 0, all = 0; snap().forEach((q, i) => { if (Math.abs(i - 600) < 150) { top = Math.max(top, q - u[i]); all += q - u[i]; } });
+    out.dropRise = +top.toFixed(1); out.dropSnow = Math.round(all); out.balls = S.state.balls.length;
+    step(60); shot('1 min on');
     film.style.display = 'block';
     return out;
   };

@@ -15,8 +15,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         if path in ('/', '/new'): kind, body = 'text/html', PAGE.encode('utf-8')
         elif path == '/script.js':
-            with open(os.path.join(ROOT, 'Claude-Snow-Day.user.js'), 'rb') as f: kind, body = 'text/javascript', f.read()
-        elif path in ('/sweep.js', '/wind.js', '/stir.js', '/snowman.js'):
+            # /new?old runs a saved copy, to compare with
+            old = 'old' in self.headers.get('Referer', '')
+            with open(os.path.join(ROOT, '.claude-temp', 'old.js') if old else os.path.join(ROOT, 'Claude-Snow-Day.user.js'), 'rb') as f: kind, body = 'text/javascript', f.read()
+        elif path in ('/sweep.js', '/wind.js', '/stir.js', '/snowman.js', '/start.js'):
             with open(os.path.join(ROOT, 'test', path[1:]), 'rb') as f: kind, body = 'text/javascript', f.read()
         elif path == '/soak-film.html':
             with open(os.path.join(ROOT, 'test', path[1:]), 'rb') as f: kind, body = 'text/html', f.read()

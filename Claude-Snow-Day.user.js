@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.45.0
+// @version     0.46.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -23,8 +23,7 @@
     flakesPerPixel: 1 / 11000,
     maxFlakes: 6000, onePicture: 600,
     coatHeight: 10,
-    coatSeconds: 38,
-    driftSeconds: 360,
+    pour: 0.0385,
     groundSeconds: 1080,
     packing: 0.1,
     airDrag: 0.1,
@@ -45,7 +44,7 @@
   };
   const KEY = 'claude-snow-day.off';
   const PREFS_KEY = 'claude-snow-day.settings';
-  // Defaults reproduce the original, except gustLow, caught, the trees and the clearing gust
+  // Defaults reproduce the original, except gustLow, caught, the trees, the clearing gust and the slow start
   const DEFAULTS = {
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
     sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50,
@@ -58,7 +57,7 @@
     ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Air moved by the mouse', '%', 0, 500, 'gust'], ['Same, close to the bottom snow', '%', 0, 500, 'gustLow'], ['Caught by the message box, biggest first', '%', 0, 100, 'caught']],
     ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
     ['Clearing gust', ['Not more often than', 'minutes', 0, 600, 'squallGap']],
-    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Bare trees at the sides', '% size, 0 = none', 0, 150, 'oak'], ['Small trees in the background', '0 = none', 0, 12, 'trees']],
+    ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Snow stays on the ground after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Bare trees at the sides', '% size, 0 = none', 0, 150, 'oak'], ['Small trees in the background', '0 = none', 0, 12, 'trees']],
   ];
   function readPrefs() {
     let saved = {};
@@ -100,7 +99,6 @@
       this.loose = new Float64Array(this.w);
       this.cutGoal = new Float64Array(this.w).fill(Infinity);
       this.fall = new Float64Array(this.w);
-      this.rubble = new Float64Array(this.w); // height of the broken snow on top, the only snow that slides
       this.firm = new Float64Array(this.w); // height of the packed snow, under the loose snow
       this.seed = seed;
     }
@@ -134,13 +132,61 @@
       this.hot = performance.now();
       for (let i = Math.max(0, Math.floor(a - 34)); i <= Math.min(this.w - 1, b + 34); i++) this.loose[i] = Math.max(this.loose[i], 1 - Math.max(0, a - i, i - b) / 35);
     }
-    add(x, mass, spread) {
-      const a = Math.max(0, Math.ceil(x - spread)), b = Math.min(this.w - 1, Math.floor(x + spread));
-      if (b < a) return;
-      this.disturb(a, b);
-      let sum = 0;
-      for (let i = a; i <= b; i++) sum += 1 - ((i - x) / (spread + 1)) ** 2;
-      for (let i = a; i <= b; i++) this.h[i] += mass * (1 - ((i - x) / (spread + 1)) ** 2) / sum;
+    // Falling snow, `by` px deep, up to a goal depth per column and in its shape
+    fill(by, goal) {
+      const mean = goal.reduce((a, b) => a + b, 0) / this.w || 1, deep = this.mean(this.w / 2, this.w) + 3;
+      for (let i = 0; i < this.w; i++) {
+        // Rounded ends, whatever the depth
+        const d = Math.min(i, this.w - 1 - i) + 0.5, room = Math.min(goal[i], d < deep ? deep * Math.sqrt(1 - (1 - d / deep) ** 2) : Infinity) - this.h[i];
+        if (room > 0) this.h[i] += room * (1 - Math.exp(-by * mix(1, goal[i] / mean, ease(2, 20, this.h[i])) / Math.max(8, room)));
+      }
+    }
+    // The same snowfall fills small gaps first, so ragged snow slowly grows smooth on top; broad hills and walls stay, slits and stumps do not
+    sift(by, margin = 1) {
+      const { h, w } = this, sum = this.sums ||= new Float64Array(w + 1), gain = this.gain ||= new Float64Array(w);
+      let all = 0;
+      for (let i = 0; i < w; i++) sum[i + 1] = sum[i] + h[i];
+      for (let i = margin; i < w - margin; i++) {
+        const r = Math.min(7, i, w - 1 - i), d = (sum[i + r + 1] - sum[i - r]) / (2 * r + 1) - h[i], l = h[i - r] - h[i], e = h[i + r] - h[i], small = Math.min(l, e) > 2 || Math.max(l, e) < -2 ? 1 : ease(9, 3, Math.abs(d));
+        all += gain[i] = d > 0.5 ? small * Math.min(by * 7, (d - 0.5) * 0.3) : d < -0.5 ? small * Math.max(-by * 2, (d + 0.5) * 0.3) : 0;
+      }
+      all /= w - 2 * margin;
+      for (let i = margin; i < w - margin; i++) h[i] = Math.max(0, h[i] + gain[i] - all);
+    }
+    // Set a lump down: it fills what is under it and keeps its own ragged top, `tall` px from edge to crown
+    chunk(x, mass, wide, tall = mass / wide) {
+      const { h, w } = this, half = wide / 2;
+      x = clamp(x, Math.min(half, w / 2), Math.max(w - 1 - half, w / 2));
+      const a = Math.max(0, Math.ceil(x - half)), b = Math.min(w - 1, Math.floor(x + half)), n = b - a + 1;
+      if (n < 1 || !(mass > 0)) return;
+      const at = [-1, rand(-0.9, -0.65), rand(-0.5, -0.25), rand(-0.1, 0.2), rand(0.35, 0.55), rand(0.7, 0.92), 1];
+      const up = [rand(-1.2, -0.8), rand(-0.7, -0.2), rand(-0.3, 0.1), rand(-0.25, 0.25), rand(-0.3, 0.1), rand(-0.7, -0.2), rand(-1.2, -0.8)];
+      const top = new Float64Array(n), rough = Math.min(1.4, tall * 0.2);
+      let lo = Infinity, hi = -Infinity;
+      for (let i = a, k = 1; i <= b; i++) {
+        const u = (i - x) / half;
+        while (k < 6 && at[k] < u) k++;
+        const v = top[i - a] = tall * mix(up[k - 1], up[k], clamp((u - at[k - 1]) / (at[k] - at[k - 1]), 0, 1)) + rand(-0.5, 0.5) * rough;
+        lo = Math.min(lo, h[i] - v); hi = Math.max(hi, h[i] - v);
+      }
+      hi += mass / n;
+      for (let p = 0; p < 24; p++) {
+        const mid = (lo + hi) / 2;
+        let sum = 0;
+        for (let i = a; i <= b; i++) sum += Math.max(0, mid + top[i - a] - h[i]);
+        if (sum > mass) hi = mid; else lo = mid;
+      }
+      for (let i = a; i <= b; i++) h[i] = Math.max(h[i], lo + top[i - a]);
+    }
+    // Where a lump of this width comes to rest: it tumbles off steep heaps
+    tumble(x, wide) {
+      const { w } = this, half = Math.max(4, wide / 2), high = (c) => (c < 0 || c >= w ? Infinity : this.mean(c, half));
+      for (let n = 0; n < 40; n++) {
+        const l = high(x - half * 2), r = high(x + half * 2);
+        if (high(x) - Math.min(l, r) <= half * 1.2) break;
+        x += (l < r ? -1 : 1) * half * 1.6;
+      }
+      return clamp(x, 0, w - 1);
     }
     // Add or remove a smooth low mound without loosening the snow; returns the mass moved
     shift(x, mass, spread, floor) {
@@ -171,7 +217,7 @@
       const by = Math.min(height, this.h[i]);
       if (by <= 0) return 0;
       const before = this.lost(i);
-      this.h[i] -= by; this.firm[i] = Math.min(this.firm[i], this.h[i]); this.rubble[i] = Math.max(0, this.rubble[i] - by);
+      this.h[i] -= by; this.firm[i] = Math.min(this.firm[i], this.h[i]);
       return by + before - this.lost(i);
     }
     // Pack the snow under and just around a pointer at (x, z); snow already packed does not give any further
@@ -184,7 +230,6 @@
         const by = Math.min(most - lost, (h[i] - firm[i]) * CFG.packing);
         if (by <= 0) continue;
         h[i] -= by; firm[i] += by * (1 - CFG.packing) / CFG.packing;
-        this.rubble[i] = Math.min(this.rubble[i], h[i] - firm[i]);
         this.hot = performance.now();
       }
     }
@@ -199,47 +244,16 @@
         const x = mix(x0, x1, s / n), z = mix(z0, z1, s / n);
         if (x < -radius || x > w + radius) continue;
         if (!pushes && (down > 0 || across > up)) this.press(x, z, radius);
-        // What sticks up above its surroundings gets knocked over
+        // What sticks up above its surroundings gets knocked over. A big ball digs no deeper per pass than a small one, or it heaps up waves
         const level = side > 0 ? this.mean(x, 90) : Infinity, knock = Math.min(1, side / 8);
         for (let i = Math.max(0, Math.ceil(x - radius)); i <= Math.min(w - 1, x + radius); i++) {
           const low = Math.max(2, z - Math.sqrt(radius ** 2 - (i - x) ** 2));
-          const was = firm[i], got = this.lift(i, Math.min(h[i] - Math.max(low, strong ? 0 : was), up * 4 * lifts + side * 0.7 + Math.max(0, h[i] - level) * knock));
+          const was = firm[i], got = this.lift(i, Math.min(h[i] - Math.max(low, strong ? 0 : was), up * 4 * lifts + side * 0.4 * Math.min(1, 28 / radius) + Math.max(0, h[i] - level) * knock * 0.5));
           if (got > 0) { out.set(i, (out.get(i) || 0) + got); all += got; packed += (was - firm[i]) / (1 - CFG.packing); }
         }
       }
-      if (out.size) this.touch(Math.min(x0, x1) - radius, Math.max(x0, x1) + radius);
+      if (out.size) this.hot = performance.now();
       return { out, packed: all ? packed / all : 0 };
-    }
-    // Add broken snow around x; it does not climb a wall, unless the gap is too narrow to hold it
-    heap(x, mass, spread) {
-      const { h, w } = this, c = clamp(x, 0, w - 1) | 0;
-      let a = c, b = c, sum = 0;
-      while (a > 0 && c - a < spread && h[a - 1] - h[a] < 5) a--;
-      while (b < w - 1 && b - c < spread && h[b + 1] - h[b] < 5) b++;
-      if (b - a < 12) { a = Math.max(0, Math.ceil(c - spread)); b = Math.min(w - 1, Math.floor(c + spread)); }
-      const part = (i) => 1 - ((i - c) / (spread + 1)) ** 2;
-      for (let i = a; i <= b; i++) sum += part(i);
-      for (let i = a; i <= b; i++) { const by = mass * part(i) / sum; h[i] += by; this.rubble[i] += by; }
-      this.touch(a, b);
-    }
-    // Columns where broken snow may have to slide
-    touch(a, b) {
-      this.hot = performance.now();
-      this.check = [Math.max(0, Math.min(a - 8, this.check?.[0] ?? Infinity)) | 0, Math.min(this.w - 2, Math.max(b + 8, this.check?.[1] ?? 0)) | 0];
-    }
-    // Broken snow slides off steep places; lying snow stands, even as a sheer wall
-    crumble(dt) {
-      if (!this.check) return;
-      let [a, b] = this.check, moved = 0;
-      const { h, rubble } = this;
-      for (let p = Math.min(24, Math.ceil(dt * 720)); p > 0; p--) for (let i = a; i <= b; i++) {
-        const d = h[i] - h[i + 1], from = d > 0 ? i : i + 1, to = d > 0 ? i + 1 : i;
-        const m = Math.min(Math.max(0, Math.abs(d) - 0.8) * 0.35, rubble[from]);
-        if (m <= 0) continue;
-        h[from] -= m; rubble[from] -= m; h[to] += m; rubble[to] += m;
-        moved = Math.max(moved, m);
-      }
-      this.check = moved > 0.02 ? [Math.max(0, a - 4), Math.min(this.w - 2, b + 4)] : null;
     }
     // Mark a trench from a to b for removal, with sloping sides
     dig(a, b, z) {
@@ -363,15 +377,52 @@
     boxed = { calm, at: clock, shape };
     return shape;
   }
-  function growSnow(dt) {
-    const to = goals();
-    loadTrees(dt * (1 - squall.up)); loadOak(dt * (1 - squall.up));
-    clock += dt;
-    const start = prefs.groundAfter * 60, over = Math.min(dt, clock - start), k = prefs.buildSpeed / 100;
-    dt *= k * (1 - squall.up);
-    drift.grow(dt, CFG.coatSeconds, to.coat);
-    drift.grow(dt, CFG.driftSeconds, boxGoal());
-    if (over > 0) ground.grow(over * k * (1 - squall.up), CFG.groundSeconds, to.ground, true);
+  // ---- the start of winter (docs/SNOW.md): snowfall grows in steps; box and branches freeze first, the ground last
+  let winter = 0, stormy = 0;
+  // t = 1: snow stays on the ground. high, low = how warm box and branches, and the ground, still are
+  function seasonAt() {
+    const t = prefs.groundAfter > 0 ? winter / (prefs.groundAfter * 60) : 2;
+    return { flow: 1 + 0.8 * ease(0.06, 0.22, t) + ease(0.42, 0.6, t) + 1.4 * ease(0.75, 1.2, t), reach: ease(0.06, 0.22, t), high: 1 - ease(0.4, 0.55, t), low: 1 - ease(0.6, 1, t), storm: ease(0.6, 1.1, t) };
+  }
+  let season = seasonAt();
+  // Snow landing, px/s, for a snowfall of `f` times the normal
+  const pour = (f) => CFG.pour * (1 - Math.exp(-f / 5));
+  // While things are still warm, snow lasts only in patches that come and go
+  const patchy = (x, seed) => 2.2 * ease(0.2, 0.85, placed(x / 40, seed, 80));
+  const melted = (v, m) => Math.max(0, v - 0.009 * m) * Math.exp(-m / 150);
+  function patches(layer, f) {
+    if (layer.spots?.length !== layer.w || Math.abs(clock - layer.spotsAt) > 1) { layer.spots = Float64Array.from({ length: layer.w }, (_, i) => f(i)); layer.spotsAt = clock; }
+    return layer.spots;
+  }
+  function growSnow(dt) { for (let left = dt; left > 0; left -= 20) growStep(Math.min(20, left), dt > 1); }
+  function growStep(dt, skipped) {
+    clock += dt; winter += dt * (1 + 20 * calledUp);
+    season = seasonAt(); falling = (weather.flow ?? 1) * season.flow + stormy;
+    const to = goals(), time = dt * prefs.buildSpeed / 100 * (1 - squall.up), by = time * pour(falling), { high, low } = season;
+    loadTrees(by, time * high, skipped); loadOak(by, time * high, skipped);
+    if (high > 0) {
+      const { h, w } = drift, spots = patches(drift, (i) => patchy(i, drift.seed + 41) * ease(0, 30, Math.min(i, w - 1 - i)));
+      for (let i = 0; i < w; i++) h[i] = melted(h[i] + by * high * spots[i], time * high);
+    }
+    if (high < 1) { drift.fill(by * (1 - high), boxGoal()); drift.sift(by, Math.min(24, drift.w >> 2)); }
+    if (low > 0) thaw(dt, low * low);
+    if (low < 1) { ground.grow(time * (1 - low) * pour(falling) / CFG.pour, CFG.groundSeconds, to.ground, true); ground.sift(by * (1 - low)); }
+  }
+  // Warm ground: snow stays only where the wind drops a lot of it, and it melts from below
+  function thaw(dt, warm) {
+    const { h, w, seed } = ground, m = dt * warm;
+    const spots = patches(ground, (i) => 1.4 * ease(0.55, 0.92, placed(i / 85, seed + 203, 40)) * (0.8 + 0.4 * noise(i / 4, seed)));
+    for (let i = 0; i < w; i++) {
+      const fresh = season.reach * spots[i];
+      if (h[i] > 8) h[i] = Math.max(8, h[i] - m * (1.47 - fresh));
+      else if (h[i] > 0 || fresh > 0.8) { const rest = (fresh - 0.8) * 12; h[i] = Math.max(0, rest + (h[i] - rest) * Math.exp(-m / 12)); }
+    }
+  }
+  // A flake that reaches warm ground lies there for a second or two
+  function dab(x, near) {
+    if (season.low < 0.05 || season.reach < 0.3) return;
+    const { h } = ground, size = (0.9 + 1.3 * near) * season.low;
+    for (let c = Math.round(x) - 2, k = -2; k <= 2; k++, c++) if (ground.has(c) && h[c] < 3) h[c] += size * (1 - k * k / 6);
   }
 
   // ---- state
@@ -526,10 +577,10 @@
     panel.setAttribute('role', 'dialog');
     panel.ariaLabel = 'Claude Snow Day settings';
     const plain = 'padding:4px 12px;border:0;border-radius:6px;background:#45475a;color:#cdd6f4;font:inherit;cursor:pointer';
-    const close = el('button', plain, 'Close'), reset = el('button', plain, 'Reset to original');
+    const close = el('button', plain, 'Close'), reset = el('button', plain, 'Reset to defaults');
     close.onclick = toggleSettings;
     reset.onclick = () => {
-      if (!confirm('Put every Snow Day setting back to match the original?')) return;
+      if (!confirm('Put every Snow Day setting back to its default?')) return;
       prefs = { ...DEFAULTS };
       applyPrefs(); toggleSettings(); toggleSettings();
     };
@@ -709,7 +760,7 @@
     const asked = calledUp;
     if (!prefs.storm) return asked;
     const from = prefs.stormAfter * 60, full = Math.max(from + 1, prefs.stormFull * 60);
-    return Math.max(asked, clamp(((now - lastInput) / 1000 - from) / (full - from), 0, 1));
+    return Math.max(asked, season.storm * clamp(((now - lastInput) / 1000 - from) / (full - from), 0, 1));
   }
   // The original's slow start, or a quicker one once the user has set their own times
   const stormCurve = () => (prefs.stormAfter === DEFAULTS.stormAfter && prefs.stormFull === DEFAULTS.stormFull ? 3.2 : 1.5);
@@ -984,12 +1035,13 @@
     for (let k = 0; k < 12; k++) { const u = (a + b) / 2; if (upTo(u) < want) a = u; else b = u; }
     return prefs.caught >= 100 ? 0 : prefs.caught <= 0 ? 2 : a ** 1.6;
   }
+  const sway = (f) => Math.sin(clock * (0.3 + f.seed * 0.04) + f.seed) * (7 + f.near * 12);
   function stepFlakes(dt, now) {
     stepWeather(dt); stepAir(dt);
     // A blizzard started by hand: 12 s to full strength, 6 s to stop
     calledUp = clamp(calledUp + (called ? dt / 12 : -dt / 6), 0, 1);
     const s = storm(now), power = prefs.stormPower / 100;
-    falling = weather.flow + 36 * power * s ** stormCurve();
+    stormy = 36 * power * s ** stormCurve(); falling = weather.flow * season.flow + stormy;
     const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * falling));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
     stepSquall(dt, s);
@@ -998,10 +1050,12 @@
     const small = passes(slow, faster), lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     airflow = wind; sinking = { slow, faster, lift };
     lap('flakes: weather'); stepFlow(dt); stepStir(dt); lap('airflow');
+    // A light breeze carries the flakes about; too weak to move lying snow
+    const breeze = 0.13 * air.steady * season.reach * (1 - s);
     const rows = stir || (flow?.tall === area.h && Math.abs(wind) >= 5);
     for (const f of flakes) {
-      let gy = 0, side = wind;
-      if (rows && f.y > 0) { feel(f.x, area.h - f.y); side = windX; gy = windY; }
+      let gy = 0, side = wind + breeze;
+      if (rows && f.y > 0) { feel(f.x, area.h - f.y); side = windX + breeze; gy = windY; }
       const follow = Math.min(1, (3.5 + f.near * 2.5) * dt);
       f.vx += (side * (0.6 + f.near) - f.vx) * follow;
       f.vy += (gy + lift - f.vy) * follow;
@@ -1011,6 +1065,7 @@
       if (gone && Math.abs(blown) < 10) { f.x = ((f.x % area.w) + area.w) % area.w; gone = false; }
       const from = f.y + area.y, over = f.x + area.x;
       f.y = Math.max(-20, f.y + (slow + faster * f.near + f.vy) * dt);
+      if (f.y > area.h && !gone) dab(f.x + sway(f), f.near);
       if (gone || f.y > area.h || (f.near >= small && f.y + area.y > roof && from <= box.y + 8 && overBox(over) && f.y + area.y > driftTop(over) + 3)) { enter(f, blown, slow + faster * f.near + lift); f.spent = Math.random() * flakes.length > want; }
     }
     // After a storm the extra flakes fall out, while enough come back in for normal snow
@@ -1055,10 +1110,10 @@
   function drawFlakes(c) {
     const heavy = flakes.length > CFG.onePicture ? openSky() : null, dpr = sharpness();
     const small = Math.min(prefs.sizeMin, prefs.sizeMax) * look.size, more = Math.abs(prefs.sizeMax - prefs.sizeMin) * look.size;
-    const late = clamp((clock - prefs.groundAfter * 60) / 5, 0, 1), high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
+    const late = season.reach, high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
     const l = box.x - 2, r = box.x + box.w + 2, top = box.y - 2, foot = box.y + box.h + 2;
     for (const f of flakes) {
-      const x = area.x + f.x + Math.sin(clock * (0.3 + f.seed * 0.04) + f.seed) * (7 + f.near * 12), y = area.y + f.y;
+      const x = area.x + f.x + sway(f), y = area.y + f.y;
       if (f.y < 44 || (x > l && x < r && y > top && y < foot)) continue;
       const i = x - area.x | 0;
       // Hidden behind the bottom snow
@@ -1106,8 +1161,8 @@
     layer.lean = mix(layer.lean || 0, clamp(airflow / 95, -1, 1), 1 - Math.exp(-dt / 120));
     const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * Math.max(prefs.scour / 100, squall.up);
     if (force <= 0) return;
-    const { h, w } = layer, k = Math.min(0.45, 12 * dt);
-    // Smooths toward the drifting shape, not toward level
+    const { h, w } = layer, k = Math.min(0.45, dt);
+    // Smooths, slowly enough for lumps to be seen, toward the drifting shape, not toward level
     const shape = boxGoal();
     let before = h[0] - shape[0];
     for (let i = 1; i < w - 1; i++) { const was = h[i] - shape[i]; h[i] += k * (before - 2 * was + h[i + 1] - shape[i + 1]); before = was; }
@@ -1146,12 +1201,8 @@
   // Wind wears the bottom snow down where it is exposed; the snow flies off as grains and lands behind the hills
   const STEP = 4, PATTERN = 900;
   let lee = null;
-  // Landed snow waits here per cell and reaches the surface blurred and slowly, or every landing shows as jitter
+  // Snow that returns as even snowfall waits here per cell and reaches the surface blurred and slowly
   function waiting() { const n = Math.ceil(ground.w / STEP); return ground.wait?.length === n ? ground.wait : (ground.wait = new Float64Array(n)); }
-  function hold(x, mass) {
-    const wait = waiting(), c = x / STEP | 0;
-    for (let k = -4; k <= 4; k++) wait[clamp(c + k, 0, wait.length - 1)] += mass / STEP / 9;
-  }
   function surface(dt) {
     const wait = waiting(), n = wait.length, { h, w } = ground, part = 1 - Math.exp(-dt / 2), even = Math.min(1, 3 * dt);
     if (!wait.some((v) => Math.abs(v) > 0.001)) return;
@@ -1234,7 +1285,7 @@
       const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, d = Math.min(n - 1, c + 1);
       const l = Math.max(0, i - 6), r = Math.min(w, i + 7), out = h[i] - (upTo[r] - upTo[l]) / (r - l), edge = Math.max(0, out - 0.15 - Math.abs(i - (l + r - 1) / 2));
       // No wear inside a pit, or it digs itself into a slit
-      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.8 * force * Math.min(1, near[c]), h[i] * 4, 4) * k * (1 - ease(0.2, 2, -out));
+      const by = Math.min(mix(rate[c], rate[d], u - c) + edge * 0.4 * force * Math.min(1, near[c]), h[i] * 4, 4) * k * (1 - ease(0.2, 2, -out));
       if (by > 0) { const got = ground.lift(i, by); took[Math.min(n - 1, i / STEP | 0)] += got; sum += got; }
     }
     ground.loft = (ground.loft || 0) + sum;
@@ -1411,19 +1462,24 @@
       const l = ground.at(clamp(i - d, 0, ground.w - 1)), r = ground.at(clamp(i + d, 0, ground.w - 1));
       if (ground.at(i) > (l + r) / 2 + 0.3) i = clamp(i + (Math.random() < 0.5 ? -d : d), 0, ground.w - 1);
     }
-    hold(i, p.m);
+    // Small grains collapse into powder, big ones stay as a small bump
+    if (p.r > 2) ground.chunk(i, p.m, p.r * 3); else ground.chunk(i, p.m, 12, 0.4);
     return false;
   }
 
+  // A lump comes to rest: off steep heaps, then it stays as it is
+  function lay(layer, x, mass, wide = clamp(1.9 * Math.sqrt(mass), 9, 240), tall) { layer.chunk(layer.tumble(x, wide), mass, wide, tall); }
+  // On the box, what comes from above packs down to the usual depth later on (stepTrees)
+  function onBox(x, mass, wide) { lay(drift, x - box.x, mass, wide); drift.extra = (drift.extra || 0) + mass; }
   // Fallen snow stays where it lands, or beside a control that needs the room
-  function settleAt(i, mass, spread) {
+  function settleAt(i, mass, wide, tall) {
     const { room } = goals(), free = (c) => ground.has(c) && room[c | 0] - ground.at(c) > 6;
     let c = i;
     for (let d = 0; d < ground.w && !free(c); d += 8) c = free(i - d) ? i - d : i + d;
     if (!ground.has(c)) c = i;
     // Spread out what a control displaced, or it all heaps up at the first free column
     if (c !== i) { const on = c + Math.sign(c - i) * rand(0, 220); if (free(on)) c = on; }
-    ground.heap(c, mass, spread || clamp(Math.sqrt(mass) * 3, 14, 40));
+    lay(ground, c, mass, wide, tall);
     ground.shaped = true;
   }
 
@@ -1443,7 +1499,7 @@
     p.y = groundTop(p.x) - p.r * 0.5;
     const at = p.x - area.x, flat = Math.abs(slope) < 0.65 && ground.at(at) < ground.mean(at, 60) + 5;
     // Bits wear away on level snow, so lumps moving together leave a thin layer, not a heap
-    if (flat && !p.spin && p.m > 4) { const worn = p.m * Math.min(0.5, 2.5 * dt); p.m -= worn; p.r *= Math.sqrt(p.m / (p.m + worn)); settleAt(at, worn, 24); }
+    if (flat && !p.spin && p.m > 4) { const worn = p.m * Math.min(0.5, 2.5 * dt); p.m -= worn; p.r *= Math.sqrt(p.m / (p.m + worn)); settleAt(at, worn, 24, 0.6); }
     if (!(flat && Math.abs(p.vx) < 35) && p.slid < 2.5) return true;
     settleAt(at, p.m);
     return false;
@@ -1457,11 +1513,13 @@
     if (r >= 5) { p.angle = rand(0, 7); p.spin = rand(-7, 7); }
     return p;
   }
-  // A chunk that lands breaks into smaller chunks and bits, none above `most`
-  function shatter(p, y, most) {
-    let left = p.m;
+  // A chunk that lands stays as a flattened lump, the more the steeper it fell; the rest breaks off in bits, none above `most`
+  function shatter(p, y, most, put) {
+    const stays = p.m * mix(0.65, 0.15, ease(60, 400, Math.abs(p.vx)));
+    put(stays);
+    let left = p.m - stays;
     for (let n = 0; left > 6 && n < 40; n++) {
-      const m = Math.min(left, most, n < 3 ? p.m * rand(0.1, 0.26) : rand(8, 45));
+      const m = Math.min(left, most, n < 3 ? p.m * rand(0.05, 0.13) : rand(8, 45));
       left -= m;
       fresh.push(piece(p.x + rand(-3, 3), y - rand(1, 5), p.vx * rand(0.2, 0.7) + rand(-70, 70), -rand(20, 110), m));
     }
@@ -1473,9 +1531,9 @@
     const i = p.x - area.x;
     if (!ground.has(i)) return false;
     if (p.ride !== undefined) return touchDown(p);
-    if (p.dump) { ground.extra = (ground.extra || 0) + p.m; settleAt(i, p.m, 14); return false; }
+    if (p.dump) { ground.extra = (ground.extra || 0) + p.m; settleAt(i, p.m); return false; }
     // Moving snow does not stick: it scatters and slides on
-    if (p.r > 8 && p.vy > 60) { shatter(p, groundTop(p.x), 700); return false; }
+    if (p.r > 8 && p.vy > 60) { shatter(p, groundTop(p.x), 700, (m) => settleAt(i, m)); return false; }
     p.vx += rand(-0.3, 0.3) * Math.abs(p.vy); p.vy = 0; p.slid = 0; p.drag = p.spin ? rand(2.5, 6) : rand(1.2, 4);
     return true;
   }
@@ -1495,9 +1553,9 @@
       // Torn-out snow leaves its hole first; after that, walls stop it
       if (p.free) { if (p.vy < 0 && p.y >= groundTop(p.x)) return true; p.free = false; }
       else if (p.ride === undefined && p.y > groundTop(p.x) + 8 + Math.abs(p.vx * dt) * 1.5 && above <= groundTop(fromX) + 1) { p.x = fromX; p.vx *= -0.25; }
-      if (p.dump && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { drift.add(p.x - box.x, p.m, 26); drift.extra = (drift.extra || 0) + p.m; return false; }
-      if (p.spin && p.m > 40 && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { shatter(p, driftTop(p.x), 35); return false; }
-      if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride !== undefined) { drift.shift(p.x - box.x, p.m, 34); p.sunk = 0; return true; } drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
+      if (p.dump && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { onBox(p.x, p.m); return false; }
+      if (p.spin && p.m > 40 && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { shatter(p, driftTop(p.x), 35, (m) => onBox(p.x, m)); return false; }
+      if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride !== undefined) { drift.shift(p.x - box.x, p.m, 34); p.sunk = 0; return true; } onBox(p.x, Math.min(p.m, 40)); return false; }
       if (p.y >= groundTop(p.x)) return land(p);
       return p.x > area.x - 40 && p.x < area.x + area.w + 40 && p.t < (p.ride === undefined ? 8 : 60);
     });
@@ -1542,12 +1600,12 @@
     const down = b.long * 0.42 + b.sag;
     return [area.x + t.x + bend(t, b.z) + b.side * b.long * s, floorY() - t.root - b.z - b.gap * 0.55 * (1 - s) ** 2 + down * (0.3 * s + 0.7 * s * s)];
   }
-  function loadTrees(dt) {
-    const wind = clamp(airflow / 95, -1, 1), rate = dt * prefs.buildSpeed / 100 / 5000 * Math.min(7, falling ** 0.55);
+  function loadTrees(by, melt, skipped) {
+    const wind = clamp(airflow / 95, -1, 1), rate = by / 27, keep = Math.exp(-melt / 40);
     for (const t of trees) for (const b of t.boughs) {
-      b.load += b.full * rate * b.take * (1 - 0.6 * wind * b.side);
+      b.load = (b.load + b.full * rate * b.take * (1 - 0.6 * wind * b.side)) * keep;
       // After a long gap the trees are heavy, but do not all let go at once
-      if (dt > 1) b.load = Math.min(b.load, b.limit * rand(0.5, 0.97));
+      if (skipped) b.load = Math.min(b.load, b.limit * rand(0.5, 0.97));
     }
   }
   function stepTrees(dt) {
@@ -1702,11 +1760,12 @@
   }
   // Left edge of the trunk, px from the page's right edge, by share of the page's height
   const TRUNK = [[0, 165], [0.16, 142], [0.3, 116], [0.5, 86], [0.75, 66], [0.88, 76], [0.96, 108], [1.02, 170]];
-  function loadOak(dt) {
-    const by = dt * prefs.buildSpeed / 100 * 0.0055 * Math.min(7, falling ** 0.55);
+  function loadOak(by, melt, skipped) {
+    const warm = season.high;
     for (const { limbs } of oaks) for (const l of limbs) for (let i = 0; i <= l.n; i++) {
-      l.load[i] += by * (0.75 + 0.5 * noise(i / 9, l.seed));
-      if (dt > 1) l.load[i] = Math.min(l.load[i], l.holds[i] * l.grip[i] * 0.93);
+      const even = 0.75 + 0.5 * noise(i / 9, l.seed);
+      l.load[i] = melted(l.load[i] + by * (warm > 0 ? mix(even, patchy(i * CELL, l.seed + 60), warm) : even), melt);
+      if (skipped) l.load[i] = Math.min(l.load[i], l.holds[i] * l.grip[i] * 0.93);
     }
   }
   // In a clearing gust one limb after another loses its hold
@@ -1903,12 +1962,13 @@
   }
   // A slow push piles the snow up in front like a shovel; what gets too high spills back over
   function shovel(x, way, mass, radius) {
-    const parts = Math.ceil(mass / 60);
-    for (let k = 0; k < parts; k++) {
+    for (let left = mass; left > 0;) {
+      const part = left < 40 ? left : Math.min(left, rand(40, 420));
+      left -= part;
       let c = x + way * (radius + rand(6, 30));
-      if (!ground.has(c)) continue;
-      if (ground.rubble[c | 0] > 26) c = x - way * (radius + rand(4, 40));
-      settleAt(clamp(c, 0, ground.w - 1), mass / parts, 16);
+      if (!ground.has(c)) c = clamp(c, 0, ground.w - 1);
+      if (ground.at(c) > ground.mean(x, 110) + 22) c = x - way * (radius + rand(4, 40));
+      settleAt(clamp(c, 0, ground.w - 1), part);
     }
   }
 
@@ -1977,20 +2037,39 @@
     if (balls.length > CFG.maxBalls) burst(balls.find((o) => o !== b && !o.face) || balls[0]);
     return b;
   }
-  function burst(b) {
+  // Takes a ball off the page; returns the snow in it. A ball is packed: all of it loose would be more than one saw
+  function undo(b) {
     if (b === held) held = null;
     if (b === pushed) pushed = null;
     balls = balls.filter((o) => o !== b);
     for (const o of balls) if (o.on === b) o.on = null;
-    let left = b.mass;
-    // A big one falls apart into chunks you can see, which break up again where they land
-    for (const all = left; all > 5300 && left > 900;) {
-      const m = Math.min(left, rand(0.02, 0.07) * all), a = rand(0, 7), d = b.r * Math.sqrt(Math.random()) * 0.8;
+    return b.mass / 1.6;
+  }
+  function burst(b) {
+    const all = undo(b);
+    let left = all;
+    // It falls apart into chunks you can see, which stay lying as lumps where they land
+    for (let n = 0; n < 24 && left > all * 0.25; n++) {
+      const m = Math.min(left, rand(0.04, 0.13) * all), a = rand(0, 7), d = b.r * Math.sqrt(Math.random()) * 0.8;
       left -= m;
       crumbs.push(piece(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, b.vx * 0.4 + Math.cos(a) * d + rand(-60, 60), -rand(20, 160), m));
     }
-    if (left > 700 && overBox(b.x) && b.y < box.y) { drift.add(b.x - box.x, left * 0.45, b.r * 3); left *= 0.3; }
     spray(left, b.x, b.y, b.vx * 0.4, -120, b.r * 0.8, 150);
+  }
+  // A ball that hits lying snow packs what is under it and stays there as a flattened, broken lump; some bits fly off
+  function smash(b, layer, ox) {
+    const all = undo(b), x = clamp(b.x - ox, 0, layer.w - 1), { r } = b, on = x + clamp(b.vx * 0.04, -r, r);
+    const put = (at, m, wide) => { if (layer === drift) onBox(ox + at, m, wide); else settleAt(at, m, wide); };
+    layer.press(x, layer.at(x) + r * 0.65, r);
+    let bits = all;
+    // Its middle in one piece, the rest cracked into lumps on and beside it
+    for (const [share, from, to, wide] of [[0.34, -0.1, 0.1, 2], [0.12, -0.8, -0.4, 0.9], [0.12, 0.4, 0.8, 0.9], [0.08, -0.4, 0.4, 0.8], [0.07, -1.3, -0.9, 0.6], [0.07, 0.9, 1.3, 0.6]]) { const m = all * share * rand(0.7, 1.2); bits -= m; put(on + r * rand(from, to), m, r * wide * rand(0.85, 1.2)); }
+    for (let n = 0, left = Math.max(0, bits); left > 1 && n < 14; n++) {
+      const m = n === 13 ? left : Math.min(left, all * rand(0.01, 0.045)), side = Math.random() < 0.5 ? -1 : 1;
+      left -= m;
+      crumbs.push(piece(b.x + side * r * rand(0.6, 1.1), b.y + r * rand(0, 0.5), b.vx * 0.3 + side * rand(30, 190), -rand(20, 170), m));
+    }
+    layer.hot = performance.now();
   }
   function stackOf(b) {
     while (b.on) b = b.on;
@@ -2013,7 +2092,7 @@
       const layer = snowUnder(x, y);
       if (!layer) return false;
       const c = x - (layer === drift ? box.x : area.x), got = layer.take(c, 34, 7, 0.7);
-      if (layer === ground) ground.touch(c - 34, c + 34); else layer.disturb(c - 13, c + 13);
+      if (layer === ground) ground.hot = performance.now(); else layer.disturb(c - 13, c + 13);
       b = newBall(x, y, clamp(got, massOf(6.5), massOf(9)));
     }
     b.on = null;
@@ -2040,7 +2119,7 @@
     }
     deep = Math.min(deep, Math.max(0, baseY - py - inset) + Math.abs(dx) * 1.2 + 3 * dt);
     if (bottom < baseY - deep) return false;
-    if (b.vy > BREAK_SPEED) { burst(b); return true; }
+    if (b.vy > BREAK_SPEED) { smash(b, layer, ox); return true; }
     b.y = baseY - deep - inset;
     b.vy = Math.min(0, b.vy);
     b.rest = true;
@@ -2478,8 +2557,8 @@
     shown = Math.min(1, shown + dt / 1.5);
     mouse.speed *= Math.exp(-6 * dt);
     growSnow(slow);
-    drift.settle(dt, true, boxGoal()); ground.crumble(dt); clearControls(dt);
-    for (let i = 0; i < ground.w; i++) { ground.firm[i] = Math.min(ground.firm[i], ground.h[i]); ground.rubble[i] = Math.min(ground.rubble[i], ground.h[i] - ground.firm[i]); }
+    drift.settle(dt, true, boxGoal()); clearControls(dt);
+    for (let i = 0; i < ground.w; i++) ground.firm[i] = Math.min(ground.firm[i], ground.h[i]);
     drift.cave(dt, tossFrom(box.x, box.y));
     if (pushed && !stillPushing()) pushed = null;
     lap('lying snow: settling'); stepFlakes(dt, now); lap('flakes: moved');
@@ -2567,5 +2646,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, winter, season, falling, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();
