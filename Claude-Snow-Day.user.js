@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.55.0
+// @version     0.56.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -1220,13 +1220,16 @@
     if (!rig.snow && rig.now < 0.01) rig.now = 0;
     // A downpour gets up to 2500 more flakes, larger and faster ones; what is missing to its px/s each flake brings along
     const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * (falling - (1 - CFG.stormFlakes) * stormy) + 250 * rig.now));
-    // Afterwards the extra flakes keep falling fast until they are gone
-    rig.ebb = rig.now > 0 || (rig.ebb && flakes.length > want * 1.05);
-    while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
+    // With the slider going down, flakes too many fade out in the air within a second, the latest first
+    let live = flakes.length;
+    if (rig.ebb) for (const f of flakes) if (f.fade < 1) { f.fade -= dt; live--; if (f.fade <= 0) f.spent = true; }
+    rig.ebb = rig.now > 0 || live < flakes.length;
+    if (rig.ebb) for (let i = flakes.length - 1; i >= 0 && live > want; i--) if (flakes[i].fade === 1) { flakes[i].fade = 0.999; live--; }
+    for (; live < want; live++) flakes.push({ fade: 1, x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
     stepSquall(dt, s);
     const wind = mix(weather.wind + power * s ** 1.4 * air.speed, squall.way * (190 + 22 * air.gust), squall.up);
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
-    const small = passes(slow, faster), calm = 30 * power * s, lift = calm + 25 * Math.max(rig.now, rig.ebb && !rig.snow ? 6 : 0), roof = box.y - drift.peak() - 4;
+    const small = passes(slow, faster), calm = 30 * power * s, lift = calm + 25 * rig.now, roof = box.y - drift.peak() - 4;
     airflow = wind; sinking = { slow, faster, lift: calm };
     lap('flakes: weather'); stepFlow(dt); stepStir(dt); lap('airflow');
     weighFlakes();
@@ -1259,7 +1262,7 @@
           else gone = landOnLimb(roofs, x, f.y, d, f);
         } else if (trees.length) gone = landOnBough(f, x, weight * d * d);
       }
-      if (gone) { enter(f, blown, slow + faster * f.near + lift); f.spent = Math.random() * flakes.length > want; }
+      if (gone) { enter(f, blown, slow + faster * f.near + lift); f.spent = f.fade < 1 || Math.random() * live > want; }
     }
     flux = mix(flux || sum / (area.w * open), sum / (area.w * open), Math.min(1, dt / (rig.ebb ? 0.1 : 5)));
     // After a storm the extra flakes fall out, while enough come back in for normal snow
@@ -1318,7 +1321,7 @@
       const i = x - area.x | 0;
       // Hidden behind the bottom snow
       if (area.h - f.y < high[i < 0 ? 0 : i > last ? last : i] - 5) continue;
-      const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - 44) / 60) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
+      const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - 44) / 60) * Math.min(1, Math.max(0, area.h - f.y) / faint + late) * f.fade;
       if (a <= 0.025) continue;
       const d = small + more * f.near;
       if (heavy) { stampFlake(heavy, (f.seed * 6 | 0) % 6, (x - area.x) * dpr, (y - area.y) * dpr, d * dpr, a); continue; }

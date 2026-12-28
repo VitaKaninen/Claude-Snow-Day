@@ -24,12 +24,18 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## Handoff, 2026-12-28 (v0.55.0, pushed): start here
+## Handoff, 2026-12-28 (v0.56.0, pushed): start here
+
+**User:** the Snow slider also speeds the flakes up (fine), but after lowering it the speed takes long to return, and a small nudge back to normal speeds everything up for a few seconds. **Done:** `docs/TESTING.md`, test bar. Measured on the local page: 10x back to normal in ~2.5 s (was ~15 s), 0.5x without any burst.
+**Not tested:** claude.ai itself, LibreWolf.
+**Last question to the user:** none open. **Next step:** the user's verdict on this, on the test bar, and on v0.54.0 (bulldozer, balls).
+
+## Handoff, 2026-12-28 (v0.55.0, pushed)
 
 **This session, in order:** explained how sweeping made snowballs and what "Add 10 minutes" did; tested v0.53.0 at the user's request (lumps appeared out of nothing behind the ball); v0.54.0 bulldozer, rolling ball, balls that let themselves be picked up; v0.55.0 test bar.
 **Last question to the user:** "Should I build it like this?" (test bar); answered yes, built. None open.
 **Told the user, no answer yet:** a pushed ball climbs to ~60 degrees, not 45; the bulldozer stops ~140 px before a ball at the pointer's height; heaps get up to ~270 px high at the bottom; Snow at 10 costs ~5.4 ms a frame instead of 1.3.
-**`.claude-temp/old.js`** = v0.54.0, for `/new?step&old`; can be deleted.
+**`.claude-temp/old.js`** = v0.55.0, for `/new?step&old`; can be deleted.
 
 **User:** "I need a better way to test things"; agreed to the plan. **Done:** test bar with Snow, Time, Hold, Clear snow -> `docs/TESTING.md`. "Add 10 minutes of snow" is gone.
 **Not tested:** claude.ai itself (does the bar sit well under its header?), LibreWolf, light mode.
