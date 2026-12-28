@@ -26,6 +26,8 @@ Measured in Chrome on claude.ai, 1647x942, the user's settings (bottom depth 200
 | bottom snow drawn | 6.6 | 10.2 |
 | grains drawn | 0.5 | 0.8 |
 
+**After v0.43.0** (canvas 1469x924, 4675 flakes, 377 grains): 29.6 fps, script 16.1 ms per frame, trees 3.6, flakes 2.9 / 1.0 / 2.8, bottom snow 2.5, box snow 0.3. Task Manager: LibreWolf page process 9.5 -> 3.6 %, main process 1.1 -> 5.1 % (at twice the frame rate; which process is which was inferred from its size, priority and graphics use).
+
 Drawing cost there goes by area, and most of it lands in our own rows, not in "BROWSER PAINTING". A delayed cost can land in a neighbouring row (the 25 and the 20 swap places), so don't trust one row alone.
 
 **Speed readout (v0.42.0):** settings window, "Show the speed readout", or `claudeSnowDay.timing()`. Mean of the last 30 s per part (`lap(name)` books the time since the previous lap; put one after any new part of `frame`/`draw`).
