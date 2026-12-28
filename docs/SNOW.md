@@ -1,9 +1,15 @@
 # Start of winter, snow under the pointer, snowballs, snowmen and trees
 
-- **Start of winter (`seasonAt`, `growStep`, `thaw`, `dab`; user, 2026-12-28; the original has none of it).** Snowfall drives everything, everything thaws at first. Runs on `winter`, t = 1 at the setting "Snow stays on the ground after" (`groundAfter`, 10 min); a blizzard started by hand runs it 21x faster.
+- **The visible flakes are the snowfall (user, 2026-12-28): each one adds snow where it lands (`Layer.flake`, `landFlake`, `landOnLimb`, `landOnBough`).** Never add snow by a formula again, except for time nobody saw (`growStep(.., skipped)`: hidden tab, "Add 10 minutes") and tests with `CFG.maxFlakes = 0`.
+  - `weight` x d² per flake, set each frame so that all flakes together bring `pour(falling)` px/s: right for any flake count, size or light mode. `flux` is counted in the top 30 % of the page only: flakes that land come back in there, so lower down there are fewer.
+  - Big flakes (`caught` share) land on box and limbs, small ones on the pines, all on the ground. 30 % of the big ones pass each limb, or the limbs starve what is under them. `caught` 0 = bare box and limbs.
+  - Deep snow packs down as fast as it lands: `packGround` by the same share everywhere (hills stay), `packBox` toward `boxGoal` (that is what brings out the humps). No side banks (user): calm ground is about level.
+  - A flake rolls off steep piles, or gathered flakes stack into spikes 60 px tall.
+- **Start of winter (`seasonAt`, `growStep`, `thaw`; user, 2026-12-28; the original has none of it).** Snowfall drives everything, everything thaws at first. Runs on `winter`, t = 1 at the setting "Snow stays on the ground after" (`groundAfter`, 10 min); a blizzard started by hand runs it 21x faster.
   - Snowfall x1 (flakes fade out before the bottom, as in the original), x1.8 from ~2 min, plateau, x2.8 from ~6, x4.2 from ~12. The idle blizzard is held back until t 0.6-1.1 (`season.storm`).
-  - Box and limbs get the same px/s (`pour`, `CFG.pour`), so they whiten together. Until t ~0.5 (`season.high`) only thin patches that come and go (`patchy`, `melted`), too thin to fall.
-  - Ground until t 0.6-1 (`season.low`): flakes last 1-2 s (`dab`); a few heaps up to ~7 px in changing places, never an even sprinkling (user); clods melt from below, tops unchanged. No water is drawn (user).
+  - Box and limbs catch the same flakes, so they whiten together. The box thaws until t ~0.5 (`season.high`, `melted`).
+  - **Limbs cool with the snow that lands on them (`cool`, `warmth`; user, 2026-12-28): tips freeze first, the thick part by the trunk needs far more snow and melts faster until then.** Needed snow = `half` x 0.4 px at `groundAfter` 10. Limbs hold 4x longer while `season.high` > 0, so nothing falls early.
+  - Ground until t 0.6-1 (`season.low`): lone flakes last 1-2 s; low gusts (`gathering`, under 280 px) sweep flakes to a few changing places, and ground that gets many cools (`chill`), so heaps of 3-10 px last there, never an even sprinkling (user); clods melt from below, tops unchanged. No water is drawn (user).
   - `test/start.js`, `startTest()` films it and prints the numbers (a call over 45 s of real time is cut off by the tool: few minutes per call).
 - **Landed snow is a lump with its own ragged top, never a mound (`Layer.chunk`, `lay`, `settleAt`, `onBox`; user, 2026-12-28).** Applies to clods, flung chunks, shovelled snow, broken snowballs, big blown grains. Do not bring back `heap`/`add` (parabolas) or `crumble` (slope smoothing): they made the smooth peaks and waves beside a big ball.
   - `chunk` finds the level at which the lump's outline holds exactly its snow: hollows fill, tops hardly rise. `tumble` first rolls it off steep heaps, which is all that limits a pile's slope.
@@ -33,7 +39,7 @@
   - **Flings tear out all the snow above the pointer as chunks** (`piece`, `spin`), larger from packed snow, plus bits; `shatter()` breaks them on landing. `free` lets them leave their hole before walls stop them.
   - **A slow level push (`shovel`) heaps snow ahead**, spills back once it stands 22 px above the mean there, and cannot move packed snow (`strong`).
   - `firm` = height of packed snow under the loose snow. Only loose snow can be packed, so new snow on a dent packs by its own 10 %; take snow away through `lift()`, which turns packed snow back into loose (user's rules, 2026-12-25).
-  - `grow()` counts packed snow as present (`lost`), or snowfall tops dents up: that was the bounce the user saw. Once the snow has been touched (`shaped`), new snow falls everywhere alike, or it fills holes first and they look like they flow shut.
+  - Snowfall must never aim at a depth per column: topping dents up looked like a bounce, filling holes first like snow flowing shut.
   - **Sweeping knocks peaks over, it never builds waves (user, 2026-12-25):** moving snow must not stick where it lands. `slide()` lets each lump slide with its own `drag` and settle once slow, off crests and steep places; bits wear away in thin layers. It runs downhill only above slope 0.6, or everything rolls back into the hole. `plow` also cuts what stands above the mean within 90 px. Snow a control displaces is spread over 220 px, or it heaps up beside Recents.
   - When the air is full of crumbs, snow stays where it was; dumping it in one column made a peak.
 - A loose ball ploughs into snow instead of hopping on top: it may climb 1.2 px per px rolled (`touchLayer`).
