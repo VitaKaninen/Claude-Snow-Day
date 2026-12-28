@@ -24,7 +24,17 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## Handoff, 2026-12-28 (v0.47.0, pushed): start here
+## Handoff, 2026-12-28 (v0.48.0, pushed): start here
+
+**The user's words:** the blizzard must be "a natural part of the page progression and have nothing to do with idleness"; an extra icon beside the snowflake turns the blizzard off and resets the progression, the snow then melts as usual, which "will take a while"; build up over 15-20 min, blizzard 5-10 min, slow down, melt, cycle again. Early on: while no flake reaches the bottom nothing may appear there; then only big flakes stick for ~0.5 s, then medium, then small, each lasting longer.
+
+**Done:** all of it; rules in `docs/SNOW.md` (the cycle, start of winter). Old settings `stormAfter`/`stormFull` are gone, new ones `stormAt`, `stormMin`, `stormMax`.
+
+**Tested on the local page and with `test/cycle.js`:** whole cycles, sun button, settings window. **Not tested:** claude.ai itself, LibreWolf, CPU while the user works during a blizzard (it no longer stops on input).
+
+**Nothing in progress. Next step:** the user's verdict on v0.48.0.
+
+## Handoff, 2026-12-28 (v0.47.0, pushed)
 
 **The user's words:** "make the snow from the air actually be the snow that accumulates on the ground ... the only accumulation come from the actual flakes themselves"; "Yes, build it that way and let the side banks go". Then: snow on branches melts faster toward the trunk and slower at the tips until later it is all the same, because the wood starts warm and the thick part needs more snow to cool.
 

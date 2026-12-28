@@ -68,7 +68,7 @@ window.pathTest = () => {
 };
 // lullTest(): speeds of blown snow and background flakes side by side in a real blizzard, then after the wind stops dead
 window.lullTest = () => {
-  const S = claudeSnowDay; S.CFG.maxFlakes = 400; S.prefs.storm = true; S.prefs.stormAfter = 0; S.prefs.stormFull = 0.05;
+  const S = claudeSnowDay; S.CFG.maxFlakes = 400; S.prefs.stormMin = S.prefs.stormMax = 1e6; S.storm();
   const air = (v) => { S.state.air.walk = S.state.air.lean = v; S.state.air.gust = 0; };
   const mid = (l) => +(l.sort((a, b) => a - b)[l.length >> 1] ?? NaN).toFixed();
   const look = (secs) => {
@@ -81,7 +81,7 @@ window.lullTest = () => {
   for (let k = 0; k < 60; k++) { air(1); step(0.5); }
   const out = [look(-1)];
   let t = 0;
-  for (const to of [0.5, 1, 2, 3, 5]) { for (; t < to; t += 0.25) { S.prefs.storm = false; air(0); step(0.25); } out.push(look(to)); }
+  for (const to of [0.5, 1, 2, 3, 5]) { for (; t < to; t += 0.25) { S.prefs.storm = false; Object.assign(S.state.cycle, { stage: 'build', strength: 0 }); air(0); step(0.25); } out.push(look(to)); }
   return out;
 };
 // riseTest([wind...]): in steady wind, how high blown grains get above where they were picked up, how far they go, and how long they last

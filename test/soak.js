@@ -25,9 +25,12 @@ Object.assign(globalThis, { window: globalThis, document: doc, Element, innerHei
 let every = null; globalThis.setInterval = (f) => { every = f; };
 (0, eval)(fs.readFileSync(script, 'utf8').replace(/^    draw\(now\);$/m, ''));
 const S = claudeSnowDay, step = (s) => { for (const end = now + s * 1000; now < end;) { now += 33.4; const run = next; next = []; for (const f of run) f(now); } };
-every(); S.CFG.maxFlakes = set.maxFlakes ?? 0; S.prefs.groundScale = +depth; S.prefs.stormAfter = 0; S.prefs.stormFull = 0.05;
+every(); S.CFG.maxFlakes = set.maxFlakes ?? 0; S.prefs.groundScale = +depth;
 for (const k in set) if (k in S.prefs) S.prefs[k] = set[k]; else if (k in S.CFG) S.CFG[k] = set[k];
+const wild = S.prefs.storm && !set.cycle; if (wild) S.prefs.storm = false;
 step(3); every(); if (!set.empty) { S.skip(9000); S.skip(9000); }
+// Unless `cycle` or storm: false is given: an endless blizzard at once
+if (wild) { S.prefs.storm = true; S.prefs.stormMin = S.prefs.stormMax = 1e6; S.storm(); }
 const about = (h, old) => {
   const n = h.length, mean = h.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(h.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
   let hills = 0, low = Infinity, high = -Infinity, up = true;
