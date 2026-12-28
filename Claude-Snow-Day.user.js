@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.38.0
+// @version     0.39.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -44,14 +44,14 @@
   // Defaults reproduce the original, except gustLow, caught and the trees
   const DEFAULTS = {
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
-    sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50, strip: 44,
+    sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50,
     storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0,
     driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100, throwSpeed: 900, trees: 0, oak: 100,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
   const FIELDS = [
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
-    ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Air moved by the mouse', '%', 0, 500, 'gust'], ['Same, close to the bottom snow', '%', 0, 500, 'gustLow'], ['Caught by the message box, biggest first', '%', 0, 100, 'caught'], ['Empty strip at the top', 'px', 0, 300, 'strip']],
+    ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Air moved by the mouse', '%', 0, 500, 'gust'], ['Same, close to the bottom snow', '%', 0, 500, 'gustLow'], ['Caught by the message box, biggest first', '%', 0, 100, 'caught']],
     ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
     ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Bare trees at the sides', '% size, 0 = none', 0, 150, 'oak'], ['Small trees in the background', '0 = none', 0, 12, 'trees']],
   ];
@@ -372,7 +372,7 @@
   // ---- state
 
   let off = localStorage.getItem(KEY) === '1';
-  let host = null, card = null, back = null, front = null, cap = null, button = null;
+  let host = null, card = null, back = null, front = null, button = null;
   let look = DARK, sprites = null, lumps = null, grain = null;
   const area = { x: 0, y: 0, w: 0, h: 0 };
   const box = { x: 0, y: 0, w: 0, h: 0, r: 14 };
@@ -619,32 +619,22 @@
     // Never the first child: claude.ai pads whatever that is
     if (host.firstElementChild) host.firstElementChild.after(back); else host.append(back);
     host.append(front);
-    cap = make('z-index:7;'); document.body.append(cap);
     look = isDark() ? DARK : LIGHT;
     makeArt();
   }
 
   function unmount() {
     drop();
-    bar = null; barHigh = 0;
     ungreet();
     pushed = null;
-    back?.remove(); front?.remove(); cap?.remove();
-    back = front = cap = null;
+    back?.remove(); front?.remove();
+    back = front = null;
     flakes = []; crumbs = []; shown = 0;
-  }
-
-  // claude.ai's solid bar across the top hides the snow behind it: the flakes there are drawn on a strip of their own in front
-  let bar = null, barHigh = 0;
-  function findBar() {
-    if (!bar?.isConnected) bar = [...document.querySelectorAll('header')].find((e) => { const r = e.getBoundingClientRect(); return r.width > area.w * 0.5 && r.y <= area.y + 2 && r.bottom > area.y; }) || null;
-    const high = bar ? bar.getBoundingClientRect().bottom - area.y : 0;
-    barHigh = high < 200 ? Math.max(60, Math.round(high)) : 60;
   }
 
   // Re-read positions; returns false when there is nothing to draw on
   function measure() {
-    if (!card?.isConnected || !back?.isConnected || !front?.isConnected || !cap?.isConnected) return false;
+    if (!card?.isConnected || !back?.isConnected || !front?.isConnected) return false;
     const a = host.getBoundingClientRect(), c = card.getBoundingClientRect();
     if (!c.width || !a.width) return false;
     const w = a.width, h = Math.min(a.height, innerHeight - a.y);
@@ -659,9 +649,9 @@
     Object.assign(area, { x: a.x, y: a.y, w, h });
     Object.assign(box, { x: c.x, y: c.y, w: c.width, h: c.height });
     const dpr = Math.min(2, devicePixelRatio || 1);
-    for (const v of [back, front, cap]) {
-      const tall = v === cap ? barHigh : h, pw = Math.round(w * dpr), ph = Math.round(tall * dpr);
-      if (v.width !== pw || v.height !== ph) { v.width = pw; v.height = ph; v.style.width = `${w}px`; v.style.height = `${tall}px`; }
+    for (const v of [back, front]) {
+      const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+      if (v.width !== pw || v.height !== ph) { v.width = pw; v.height = ph; v.style.width = `${w}px`; v.style.height = `${h}px`; }
       const r = v.getBoundingClientRect();
       if (Math.abs(r.x - a.x) > 0.3 || Math.abs(r.y - a.y) > 0.3) {
         v.style.left = `${parseFloat(v.style.left) + a.x - r.x}px`;
@@ -972,23 +962,21 @@
     if (flakes.length > want) flakes = flakes.filter((f) => !f.spent);
   }
 
-  function drawFlakes(c, over) {
+  function drawFlakes(c) {
     const small = Math.min(prefs.sizeMin, prefs.sizeMax) * look.size, more = Math.abs(prefs.sizeMax - prefs.sizeMin) * look.size;
     const late = clamp((clock - prefs.groundAfter * 60) / 5, 0, 1), high = ground.h, last = ground.w - 1, faint = area.h * 0.4;
-    const strip = prefs.strip, soft = Math.max(1, Math.min(60, strip * 60 / 44));
     const l = box.x - 2, r = box.x + box.w + 2, top = box.y - 2, foot = box.y + box.h + 2;
     for (const f of flakes) {
       const x = area.x + f.x + Math.sin(clock * (0.3 + f.seed * 0.04) + f.seed) * (7 + f.near * 12), y = area.y + f.y;
-      if (f.y < strip || (x > l && x < r && y > top && y < foot)) continue;
+      if (f.y < 44 || (x > l && x < r && y > top && y < foot)) continue;
       const i = x - area.x | 0;
       // Hidden behind the bottom snow
       if (area.h - f.y < high[i < 0 ? 0 : i > last ? last : i] - 5) continue;
-      const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - strip) / soft) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
+      const a = (look.far + (look.near - look.far) * f.near) * shown * Math.min(1, (f.y - 44) / 60) * Math.min(1, Math.max(0, area.h - f.y) / faint + late);
       if (a <= 0.025) continue;
       const d = small + more * f.near;
       const sx = (f.seed * 6 | 0) % 6 * 24, sy = Math.min(19, Math.round(a * 20) - 1) * 24;
-      if (over && f.y - d < barHigh) over.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
-      if (!over || f.y + d > barHigh) c.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
+      c.drawImage(sprites, sx, sy, 24, 24, x - d / 2, y - d / 2, d, d);
     }
   }
 
@@ -1014,7 +1002,7 @@
     brink[n] = 0; brink[n + 2] = rand(900, 2200); drift.hot = performance.now(); drift.calved = (drift.calved || 0) + 1;
     drops(m, (s) => [side + way * (5 + 14 * s), box.y - 34 * (1 - s)], way * rand(15, 45), 0.15);
   }
-  // Wind strips the crests, tallest and least sheltered first, and carries the snow off in lumps
+  // Wind strips the crests, tallest and least sheltered first, and carries light grains off along the surface
   let airflow = 0, sinking = { slow: 15, faster: 20, lift: 0 };
   function scour(layer, ox, baseY, floor, dt) {
     const windy = Math.abs(airflow) > 30 && prefs.scour > 0;
@@ -1035,8 +1023,8 @@
     }
     // Most of it blows away as powder; the rest hangs on
     for (const n of [0, 1]) if (brink[n] > brink[n + 2]) calve(n);
-    layer.torn = Math.min(300, layer.torn || 0) + 0.8 * force * w * ease(4, 40, layer.peak()) * dt;
-    if (layer.torn < 30) return;
+    layer.torn = Math.min(300, layer.torn || 0) + 0.05 * force * w * ease(4, 40, layer.peak()) * dt;
+    if (layer.torn < 10) return;
     const odds = new Float64Array(w), peak = layer.peak();
     let line = 0, total = 0;
     for (let n = 0; n < w; n++) {
@@ -1046,13 +1034,13 @@
       odds[n] = total;
     }
     if (total <= 0) { layer.torn = 0; return; }
-    for (let free = CFG.maxGrains - blownCount(); layer.torn >= 30 && free > 0; free--) {
-      const r = 1.2 + 3.5 * Math.random() ** 1.9, m = weigh(r);
+    for (let free = CFG.maxGrains - blownCount(); layer.torn >= 10 && free > 0; free--) {
+      const r = 0.9 + 1.3 * Math.random() ** 1.5, m = weigh(r);
       layer.torn -= m;
       const pick = Math.random() * total, n = odds.findIndex((v) => v >= pick), i = way > 0 ? n : w - 1 - n;
-      const top = baseY - h[i], got = -layer.shift(i, -m, 30, floor);
-      if (got < 0.5) continue;
-      crumbs.push({ x: ox + i, y: top - rand(2, 6), vx: airflow * rand(0.8, 1.6), vy: -bump() * rand(8, 40), m: got, r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
+      const top = baseY - h[i], got = -layer.shift(i, -0.2 * m, 30, floor);
+      if (got < 0.1) continue;
+      crumbs.push({ x: ox + i, y: top - 1, vx: airflow * 0.3, vy: 0, skim: rand(5, 18), m: got, r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
     }
   }
 
@@ -1193,8 +1181,13 @@
     p.vx += (windX * (share + p.ride) - p.vx) * follow;
     p.vy += (sink(p) + sinking.lift + windY * share - p.vy) * follow;
   }
-  // How hard lumps are thrown off the message box
-  const bump = () => clamp((Math.abs(airflow) - 30) / 65, 0, 1.6);
+  // Grains off the message box stay just above its snow while the wind blows, then fall like any other
+  function skim(p, dt) {
+    if (!overBox(p.x) || Math.abs(airflow) < 30) return;
+    const top = driftTop(p.x), want = (top - p.skim - 3 * Math.sin(p.t * 1.7 + p.seed) - p.y) * 4;
+    p.vy = mix(p.vy, clamp(want, -60, 60) + windY, Math.min(1, 8 * dt));
+    if (p.y + p.vy * dt > top - 2) { p.y = top - 2; p.vy = 0; }
+  }
   // Weight against wind: pull of a slope, rubbing on level snow, how much less wind a big grain catches than a small one
   const HEFT = 280, RUB = 0.15, LAG = 4.4;
   function loft(i) {
@@ -1368,9 +1361,10 @@
     crumbs = crumbs.filter((p) => {
       p.t += dt;
       if (p.slid !== undefined) return slide(p, dt);
+      if (p.sunk !== undefined) { p.sunk += dt; p.vx *= Math.exp(-6 * dt); p.x += p.vx * dt; if (overBox(p.x)) p.y = driftTop(p.x); return p.sunk < 0.5; }
       if (p.low) return fly(p, dt);
       const above = p.y, fromX = p.x;
-      if (p.ride !== undefined) waft(p, dt);
+      if (p.ride !== undefined) { waft(p, dt); if (p.skim) skim(p, dt); }
       else { p.vy += 700 * dt; p.vx *= 1 - 0.9 * dt; }
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.spin) p.angle += p.spin * dt;
@@ -1379,7 +1373,7 @@
       else if (p.ride === undefined && p.y > groundTop(p.x) + 8 + Math.abs(p.vx * dt) * 1.5 && above <= groundTop(fromX) + 1) { p.x = fromX; p.vx *= -0.25; }
       if (p.dump && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { drift.add(p.x - box.x, p.m, 26); drift.extra = (drift.extra || 0) + p.m; return false; }
       if (p.spin && p.m > 40 && overBox(p.x) && p.vy > 0 && above <= box.y + 6 && p.y >= driftTop(p.x)) { shatter(p, driftTop(p.x), 35); return false; }
-      if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride !== undefined) drift.shift(p.x - box.x, p.m, 34); else drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
+      if (overBox(p.x) && p.vy > 0 && p.t > 0.04 && above <= box.y + 6 && p.y >= driftTop(p.x)) { if (p.ride !== undefined) { drift.shift(p.x - box.x, p.m, 34); p.sunk = 0; return true; } drift.add(p.x - box.x, Math.min(p.m, 40), 26); return false; }
       if (p.y >= groundTop(p.x)) return land(p);
       return p.x > area.x - 40 && p.x < area.x + area.w + 40 && p.t < (p.ride === undefined ? 8 : 60);
     });
@@ -2177,7 +2171,14 @@
       c.closePath(); c.fill(); c.fillStyle = body;
       return;
     }
-    if (p.ride !== undefined) { const d = p.r * 32 / 12; c.drawImage(lumps, (p.seed * 8 / 7 & 7) * 32, 0, 32, 32, p.x - d / 2, p.y - d / 2, d, d); return; }
+    if (p.ride !== undefined) {
+      const d = p.r * 32 / 12;
+      // Off the message box: as faint as the flakes; a landed grain fades into the snow
+      c.globalAlpha = shown * (p.skim ? mix(look.far, look.near, bulk(p)) * Math.min(1, p.t / 0.4) : 1) * (1 - (p.sunk || 0) / 0.5);
+      c.drawImage(lumps, (p.seed * 8 / 7 & 7) * 32, 0, 32, 32, p.x - d / 2, p.y - d / 2, d, d);
+      c.globalAlpha = shown;
+      return;
+    }
     lumpPath(c, p.x, p.y, p.r, p.seed);
   }
   function lumpPath(c, x, y, size, seed) {
@@ -2231,12 +2232,10 @@
 
   function draw() {
     const b = back.getContext('2d'), f = front.getContext('2d');
-    const t = barHigh ? cap.getContext('2d') : null;
-    t?.clearRect(area.x, area.y, area.w, barHigh);
     b.clearRect(area.x, area.y, area.w, area.h);
     f.clearRect(area.x, area.y, area.w, area.h);
     drawTrees(b); drawOaks(b);
-    drawFlakes(b, t);
+    drawFlakes(b);
     b.globalAlpha = shown; drawGround(b); b.globalAlpha = 1;
     f.globalAlpha = shown;
     const order = [...balls].sort((p, q) => q.y - p.y), low = (o) => o.rest && !o.on && o !== held;
@@ -2284,14 +2283,14 @@
     if (here && (!card?.isConnected || !card.offsetWidth)) card = findCard();
     const usable = here && !!card?.isConnected && card.offsetWidth > 0;
     if (usable && !native && !off) {
-      if (!back?.isConnected || !front?.isConnected || !cap?.isConnected || !host?.contains(card)) { unmount(); mount(); }
+      if (!back?.isConnected || !front?.isConnected || !host?.contains(card)) { unmount(); mount(); }
       const want = isDark() ? DARK : LIGHT;
       if (want !== look) { look = want; makeArt(); }
       greet(true);
       if (!running) { running = true; asleep = false; last = performance.now(); requestAnimationFrame(frame); }
     } else if (running || back) { running = false; unmount(); }
     if (panel && !here) toggleSettings();
-    if (running && area.w) { findRoom(); findBar(); }
+    if (running && area.w) { findRoom(); }
     if (!running && usable) { const r = (card.closest('main') || document.body).getBoundingClientRect(); Object.assign(area, { x: r.x, y: r.y, w: r.width, h: Math.min(r.height, innerHeight - r.y) }); }
     placeButton(usable && !native);
   }
