@@ -19,3 +19,4 @@ Measured in Chrome on claude.ai, 1647x942, the user's settings (bottom depth 200
 
 **User's Task Manager, 2026-12-28:** Chrome and LibreWolf both 8-10 % in a blizzard, ~3 % otherwise. It shows shares of 16 threads, scaled up by the boost clock (4.43 / 3.10 GHz = 1.43x): % x 16 / 1.43 = share of one thread by CPU time. Same Chrome tab in a real blizzard, by CPU time: page 59 %, GPU process 28 % (more than the 54-63 % of the scripted blizzard).
 **LibreWolf, same moment (v0.40.0 or older):** page process 66 %, main window process 100 % of a thread, in a row of its own in Task Manager. It drops when another tab is in front (user), and it does use the graphics card (15.5 %).
+**After v0.41.0, blizzard, same places:** LibreWolf main process 10.4 -> 1.1 %, its page process 6-8 -> 9.5 % (about one full thread, cause unknown), Chrome in all 7.4-9.6 -> 5.3 %.
