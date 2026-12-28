@@ -27,7 +27,7 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 ## v0.40.0, 2026-12-28
 
 **User:** the script seems to use a lot of CPU, find ways to optimize; will change the trees later, so leave their cost alone for now.
-**Done:** `docs/SPEED.md`. Chrome only; LibreWolf not measured. **Waiting to hear** whether it feels lighter. Offered next: flakes as WebGL points.
+**Done:** `docs/SPEED.md`. Chrome only; LibreWolf not measured. **Waiting to hear** whether it feels lighter. User reports 8-10 % in a blizzard, ~3 % otherwise, in both browsers. Next step: a tree layer of its own, together with the tree changes (`docs/SPEED.md`).
 
 ## v0.39.0, 2026-12-28
 
