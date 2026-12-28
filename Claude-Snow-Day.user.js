@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Claude Snow Day
 // @namespace   https://github.com/VitaKaninen
-// @version     0.43.0
+// @version     0.44.0
 // @author      VitaKaninen
 // @description Keeps the winter snow on Claude's new-chat page all year: falling flakes, a drift on the message box you can sweep into snowballs and snowmen. Steps aside while Claude's own snow is on.
 // @match       https://claude.ai/*
@@ -41,14 +41,15 @@
     maxBalls: 12,
     maxCrumbs: 600,
     maxGrains: 1000,
+    squallGrains: 250,
   };
   const KEY = 'claude-snow-day.off';
   const PREFS_KEY = 'claude-snow-day.settings';
-  // Defaults reproduce the original, except gustLow, caught and the trees
+  // Defaults reproduce the original, except gustLow, caught, the trees and the clearing gust
   const DEFAULTS = {
     flowMin: 100, flowMax: 100, windMin: 0, windMax: 0, everyMin: 3, everyMax: 10,
     sizeMin: 3, sizeMax: 5, fallMin: 15, fallMax: 35, gust: 100, gustLow: 200, caught: 50,
-    storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0,
+    storm: true, stormAfter: 5, stormFull: 60, stormPower: 100, restAfter: 0, squall: true, squallGap: 20,
     driftHeight: 91, groundAfter: 10, groundScale: 100, buildSpeed: 100, scour: 100, throwSpeed: 900, trees: 0, oak: 100,
   };
   // [title, [label, unit, lowest, highest, key, key for max?]...]
@@ -56,6 +57,7 @@
     ['Weather', ['Snowfall', '% of normal', 0, 5000, 'flowMin', 'flowMax'], ['Wind (minus = left)', 'px/s', -300, 300, 'windMin', 'windMax'], ['Changes every', 'minutes', 0.1, 600, 'everyMin', 'everyMax']],
     ['Flakes', ['Size', 'px', 1, 30, 'sizeMin', 'sizeMax'], ['Falling speed', 'px/s', 1, 300, 'fallMin', 'fallMax'], ['Air moved by the mouse', '%', 0, 500, 'gust'], ['Same, close to the bottom snow', '%', 0, 500, 'gustLow'], ['Caught by the message box, biggest first', '%', 0, 100, 'caught']],
     ['Blizzard while you are away', ['Starts after', 'idle minutes', 0, 600, 'stormAfter'], ['Full strength at', 'idle minutes', 0, 1200, 'stormFull'], ['Strength', '%', 0, 200, 'stormPower'], ['Stop everything after', 'idle min, 0 = never', 0, 1200, 'restAfter']],
+    ['Clearing gust', ['Not more often than', 'minutes', 0, 600, 'squallGap']],
     ['Snow on the ground', ['Depth on the message box', 'px', 0, 300, 'driftHeight'], ['Depth at the bottom', '%', 0, 300, 'groundScale'], ['Bottom snow starts after', 'minutes', 0, 600, 'groundAfter'], ['Build-up speed', '%', 0, 5000, 'buildSpeed'], ['Blown around by wind', '%', 0, 500, 'scour'], ['Mouse speed that throws snow', 'px/s', 100, 5000, 'throwSpeed'], ['Bare trees at the sides', '% size, 0 = none', 0, 150, 'oak'], ['Small trees in the background', '0 = none', 0, 12, 'trees']],
   ];
   function readPrefs() {
@@ -363,13 +365,13 @@
   }
   function growSnow(dt) {
     const to = goals();
-    loadTrees(dt); loadOak(dt);
+    loadTrees(dt * (1 - squall.up)); loadOak(dt * (1 - squall.up));
     clock += dt;
     const start = prefs.groundAfter * 60, over = Math.min(dt, clock - start), k = prefs.buildSpeed / 100;
-    dt *= k;
+    dt *= k * (1 - squall.up);
     drift.grow(dt, CFG.coatSeconds, to.coat);
     drift.grow(dt, CFG.driftSeconds, boxGoal());
-    if (over > 0) ground.grow(over * k, CFG.groundSeconds, to.ground, true);
+    if (over > 0) ground.grow(over * k * (1 - squall.up), CFG.groundSeconds, to.ground, true);
   }
 
   // ---- state
@@ -543,18 +545,23 @@
     label();
     blizzard.onclick = () => { called = !called; label(); };
     pile.onclick = () => { if (running) growSnow(600); };
-    panel.append(el('div', 'display:flex;gap:8px;margin-top:10px', '', blizzard, pile));
+    const clear = el('button', plain);
+    squall.label = () => { clear.textContent = squall.on ? 'Stop the gust' : 'Blow the snow away now'; };
+    squall.label();
+    clear.onclick = () => { if (squall.on) endSquall(); else if (running) startSquall(true); };
+    panel.append(el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px', '', blizzard, pile, clear));
     const cell = 'display:grid;grid-template-columns:1fr 64px 64px 82px;gap:4px 8px;align-items:center';
     for (const [title, ...rows] of FIELDS) {
       const head = el('div', cell + ';margin:12px 0 5px;color:#89b4fa;font-weight:600', '', el('span', rows[0][5] ? '' : 'grid-column:1/-1', title));
       if (rows[0][5]) head.append(el('span', 'text-align:right;color:#a6adc8;font-weight:400', 'min'), el('span', 'text-align:right;color:#a6adc8;font-weight:400', 'max'));
       panel.append(head);
-      if (rows[0][4] === 'stormAfter') {
+      const about = { stormAfter: ['storm', 'Let a blizzard build up', 'Idle means no mouse or keyboard. Any movement ends it.'], squallGap: ['squall', 'Let a blizzard blow deep snow away', 'Once the snow is deep, the next strong wind takes most of it off the page.'] }[rows[0][4]];
+      if (about) {
         const tick = el('input', 'accent-color:#89b4fa;margin:0 7px 0 0');
-        tick.type = 'checkbox'; tick.checked = prefs.storm;
-        tick.onchange = () => { prefs.storm = tick.checked; applyPrefs(); };
-        panel.append(el('label', 'display:flex;align-items:center;margin-bottom:5px;cursor:pointer', '', tick, 'Let a blizzard build up'));
-        panel.append(el('div', 'margin-bottom:5px;color:#a6adc8;font-size:12px', 'Idle means no mouse or keyboard. Any movement ends it.'));
+        tick.type = 'checkbox'; tick.checked = prefs[about[0]];
+        tick.onchange = () => { prefs[about[0]] = tick.checked; applyPrefs(); };
+        panel.append(el('label', 'display:flex;align-items:center;margin-bottom:5px;cursor:pointer', '', tick, about[1]));
+        panel.append(el('div', 'margin-bottom:5px;color:#a6adc8;font-size:12px', about[2]));
       }
       const grid = el('div', cell);
       for (const [label, unit, lowest, highest, key, keyMax] of rows) {
@@ -707,6 +714,31 @@
   // The original's slow start, or a quicker one once the user has set their own times
   const stormCurve = () => (prefs.stormAfter === DEFAULTS.stormAfter && prefs.stormFull === DEFAULTS.stormFull ? 3.2 : 1.5);
 
+  // ---- clearing gust: a blizzard now and then blows most of the snow off the page (docs/WIND.md)
+
+  const squall = { on: false, ramp: 0, up: 0, way: 1, byHand: false, t: 0, ended: -Infinity, ready: rand(0.8, 0.98), label: null };
+  const sumOf = (a) => a.reduce((x, y) => x + y, 0);
+  // Snow lying on the bottom, or on the box, as a share of its full depth
+  const fullness = (layer, goal) => { const all = sumOf(goal); return all > 0 ? sumOf(layer.h) / all : 0; };
+  const snowLeft = () => (prefs.groundScale > 0 ? fullness(ground, goals().ground) : fullness(drift, goals().drift));
+  function startSquall(byHand) {
+    Object.assign(squall, { on: true, byHand, t: 0, way: Math.sign(airflow) || (Math.random() < 0.5 ? -1 : 1) });
+    ground.owed = 0; squall.label?.();
+  }
+  function endSquall() {
+    Object.assign(squall, { on: false, ended: clock, ready: rand(0.8, 0.98) });
+    squall.label?.();
+  }
+  function stepSquall(dt, strength) {
+    if (squall.on) {
+      squall.t += dt;
+      if (squall.t > 240 || (squall.t > 15 && snowLeft() < 0.34) || (!squall.byHand && strength < 0.5)) endSquall();
+    } else if (prefs.squall && prefs.scour > 0 && strength > 0.8 && Math.abs(air.steady) > 85 && squall.ramp === 0 && clock - squall.ended > prefs.squallGap * 60 && snowLeft() > squall.ready) startSquall(false);
+    // Swells and dies down smoothly, sooner when the user comes back
+    squall.ramp = clamp(squall.ramp + (squall.on ? dt / 12 : -dt / (squall.byHand || strength > 0.5 ? 25 : 8)), 0, 1);
+    squall.up = ease(0, 1, squall.ramp);
+  }
+
   // Stop drawing after a long idle time, until input or the window coming back
   let asleep = false, seenAt = performance.now();
   const resting = (now) => prefs.restAfter > 0 && now - Math.max(lastInput, seenAt) > prefs.restAfter * 60000;
@@ -735,7 +767,7 @@
   }
 
   // Blizzard wind, px/s, minus = left: a slow random walk that keeps returning to calm, plus short gusts
-  const air = { walk: Math.random() < 0.5 ? -1 : 1, lean: 0, gust: 0, speed: 0 };
+  const air = { walk: Math.random() < 0.5 ? -1 : 1, lean: 0, gust: 0, steady: 0, speed: 0 };
   air.lean = air.walk;
   const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(Math.random() * 2 * Math.PI);
   function stepAir(dt) {
@@ -744,7 +776,7 @@
     air.lean += (air.walk - air.lean) * (1 - Math.exp(-dt / 8));
     air.gust = air.gust * quick + Math.sqrt(1 - quick * quick) * gauss();
     const steady = 95 * Math.tanh(1.3 * air.lean);
-    air.speed = steady + air.gust * (3 + 0.2 * Math.abs(steady));
+    air.steady = steady; air.speed = steady + air.gust * (3 + 0.2 * Math.abs(steady));
   }
 
   // ---- airflow over the bottom snow: a small 2-D fluid model (after Stam, "Stable Fluids") with the snow as solid ground.
@@ -960,7 +992,8 @@
     falling = weather.flow + 36 * power * s ** stormCurve();
     const want = Math.round(Math.min(CFG.maxFlakes, area.w * area.h * CFG.flakesPerPixel * look.amount * falling));
     while (flakes.length < want) flakes.push({ x: rand(0, area.w), y: rand(-20, area.h), vx: 0, vy: 0, near: Math.random() ** 1.6, seed: Math.random() * 7, spent: false });
-    const wind = weather.wind + power * s * s * air.speed;
+    stepSquall(dt, s);
+    const wind = mix(weather.wind + power * s * s * air.speed, squall.way * (190 + 22 * air.gust), squall.up);
     const slow = Math.min(prefs.fallMin, prefs.fallMax) * look.speed, faster = Math.abs(prefs.fallMax - prefs.fallMin) * look.speed;
     const small = passes(slow, faster), lift = 30 * power * s, roof = box.y - drift.peak() - 4;
     airflow = wind; sinking = { slow, faster, lift };
@@ -1071,7 +1104,7 @@
     const windy = Math.abs(airflow) > 30 && prefs.scour > 0;
     layer.blown = mix(layer.blown || 0, windy ? 1 : 0, 1 - Math.exp(-dt / (windy ? 90 : 900)));
     layer.lean = mix(layer.lean || 0, clamp(airflow / 95, -1, 1), 1 - Math.exp(-dt / 120));
-    const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
+    const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * Math.max(prefs.scour / 100, squall.up);
     if (force <= 0) return;
     const { h, w } = layer, k = Math.min(0.45, 12 * dt);
     // Smooths toward the drifting shape, not toward level
@@ -1087,6 +1120,9 @@
     // Most of it blows away as powder; the rest hangs on
     for (const n of [0, 1]) if (brink[n] > brink[n + 2]) calve(n);
     layer.torn = Math.min(300, layer.torn || 0) + 0.05 * force * w * ease(4, 40, layer.peak()) * dt;
+    // In a clearing gust far more leaves, each grain with all the snow it shows
+    const bare = squall.up * ease(0.24, 0.5, fullness(layer, goals().drift));
+    layer.torn += 0.6 * bare * w * dt;
     if (layer.torn < 10) return;
     const odds = new Float64Array(w), peak = layer.peak();
     let line = 0, total = 0;
@@ -1101,7 +1137,7 @@
       const r = 0.9 + 1.3 * Math.random() ** 1.5, m = weigh(r);
       layer.torn -= m;
       const pick = Math.random() * total, n = odds.findIndex((v) => v >= pick), i = way > 0 ? n : w - 1 - n;
-      const top = baseY - h[i], got = -layer.shift(i, -0.2 * m, 30, floor);
+      const top = baseY - h[i], got = -layer.shift(i, -mix(0.2, 1, squall.up) * m, 30, floor);
       if (got < 0.1) continue;
       crumbs.push({ x: ox + i, y: top - 1, vx: airflow * 0.3, vy: 0, skim: rand(5, 18), m: got, r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1) });
     }
@@ -1147,8 +1183,8 @@
   }
   function pile(dt) {
     surface(dt);
-    const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * prefs.scour / 100;
-    snowfall(dt);
+    const speed = Math.abs(airflow), way = Math.sign(airflow), force = Math.min(1.8, (speed - 30) / 65) * Math.max(prefs.scour / 100, squall.up);
+    if (squall.up < 0.1) snowfall(dt);
     lee = null;
     ground.aloft = (ground.owed || 0) + waiting().reduce((a, b) => a + b, 0) * STEP + crumbs.reduce((a, p) => a + (p.low ? p.m : 0), 0);
     if (force <= 0 || ground.peak() < 6) return;
@@ -1175,6 +1211,7 @@
     ground.rich = mass > want * 1.02;
     if (ground.rich) ground.owed = 0;
     lee = { cap, way, steep };
+    if (squall.up > 0.1) { strip(cell, near, want / w, dt); return; }
     // Wear: the higher the faster, most on the side facing the wind and on what sticks out, and only where it blows
     const at = (c) => cell[clamp(c, 0, n - 1)];
     let total = 0;
@@ -1203,6 +1240,30 @@
     ground.loft = (ground.loft || 0) + sum;
     if (sum > 0) ground.shaped = true;
     while (ground.loft > 0 && sum > 0) {
+      let pick = Math.random() * sum, c = 0;
+      while (c < n - 1 && (pick -= took[c]) > 0) c++;
+      ground.loft -= loft(clamp((c + Math.random()) * STEP, 0, w - 1));
+    }
+  }
+  // The clearing gust takes the bottom snow down, highest and most exposed first, to a thin uneven layer
+  function strip(cell, near, full, dt) {
+    const { h, w } = ground, n = cell.length, raw = new Float64Array(n), rate = new Float64Array(n), took = new Float64Array(n);
+    let all = 0, sum = 0;
+    for (let c = 0; c < n; c++) {
+      const keep = full * (0.1 + 0.32 * placed(c * STEP / 150, ground.seed + 77, PATTERN));
+      raw[c] = squall.up * Math.min(9, 0.09 * Math.max(0, cell[c] - keep) * (0.35 + Math.min(1.5, near[c])));
+    }
+    for (let c = 0; c < n; c++) { for (let k = -5; k <= 5; k++) rate[c] += raw[clamp(c + k, 0, n - 1)] / 11; rate[c] += 0.4 * squall.up * Math.max(0, cell[c] - (cell[Math.max(0, c - 5)] + cell[Math.min(n - 1, c + 5)]) / 2); all += rate[c] * STEP; }
+    if (!all) return;
+    // Leaves some grains free for the box and the trees
+    const k = dt * Math.min(1, CFG.squallGrains * 11 / all) * clamp((CFG.maxGrains - 200 - blownCount()) / 60, 0, 1);
+    for (let i = 0; i < w; i++) {
+      const u = clamp((i + 0.5) / STEP - 0.5, 0, n - 1), c = u | 0, by = Math.min(mix(rate[c], rate[Math.min(n - 1, c + 1)], u - c) * k, h[i]);
+      if (by > 0) { const got = ground.lift(i, by); took[Math.min(n - 1, i / STEP | 0)] += got; sum += got; }
+    }
+    if (!sum) return;
+    ground.shaped = true; ground.loft = (ground.loft || 0) + sum;
+    while (ground.loft > 0) {
       let pick = Math.random() * sum, c = 0;
       while (c < n - 1 && (pick -= took[c]) > 0) c++;
       ground.loft -= loft(clamp((c + Math.random()) * STEP, 0, w - 1));
@@ -1258,7 +1319,7 @@
     feelSnow(i);
     const slope = tilt(i), wind = Math.abs(windX), up = Math.max(0, slope * Math.sign(windX));
     const most = clamp((4 * wind / (HEFT * (up + RUB)) - 1) / LAG, 0.05, 1);
-    const r = 0.9 + 2.6 * (most * Math.random()) ** 2, m = weigh(r);
+    const r = 0.9 + 2.6 * (most * Math.random()) ** mix(2, 1, squall.up) + 2.5 * squall.up * most * Math.random(), m = weigh(r);
     crumbs.push({ x: area.x + i, y: floorY() - ground.at(i) - 1, vx: 0, vy: 0, vt: windX * 0.5, on: true, m, r, seed: rand(0, 7), t: 0, ride: rand(-0.1, 0.1), low: true });
     return m;
   }
@@ -1293,7 +1354,7 @@
   }
   // What leaves the page is gone; `snowfall` makes up for it
   function leave(p) {
-    if (!ground.rich) ground.owed = (ground.owed || 0) + p.m;
+    if (!ground.rich && squall.up < 0.1) ground.owed = (ground.owed || 0) + p.m;
     return false;
   }
   // Dry snow bounces where it lands, higher the faster it goes; a slow grain stays down and skids
@@ -1323,8 +1384,8 @@
     const v = p.vt + push * dt, rub = HEFT * RUB * dt, went = Math.abs(p.vt) * dt;
     const along = Math.abs(v) <= rub ? 0 : v - Math.sign(v) * rub;
     // Now and then it catches on the surface, mostly where a drift is growing; only a strong enough push frees it again
-    const lack = lee ? ease(-15, 50, lee.cap[clamp(i / STEP | 0, 0, lee.cap.length - 1)] - ground.at(i)) : 1;
-    if (Math.abs(along) < 6 || Math.random() < went / 90 * (0.2 + 2.3 * lack)) { p.vt = 0; p.still = 0; p.grip = RUB - (0.1 + 0.35 * lack) * (0.2 + 0.8 * big) * Math.log(1 - Math.random()); return true; }
+    const lack = squall.up > 0.5 ? 0 : lee ? ease(-15, 50, lee.cap[clamp(i / STEP | 0, 0, lee.cap.length - 1)] - ground.at(i)) : 1;
+    if (Math.abs(along) < 6 || Math.random() < went / 90 * (0.2 + 2.3 * lack) * (1 - 0.8 * squall.up)) { p.vt = 0; p.still = 0; p.grip = RUB - (0.1 + 0.35 * lack) * (0.2 + 0.8 * big) * Math.log(1 - Math.random()); return true; }
     // Bumps in the snow make it hop; over a crest it flies on the way it was going
     const bend = (ground.at(clamp(i - 16, 0, ground.w - 1)) + ground.at(clamp(i + 16, 0, ground.w - 1)) - 2 * ground.at(i)) / 256;
     const heavy = sink(p) * catches(p), hop = Math.random() < went / 12 && carried(p, slope);
@@ -1499,7 +1560,7 @@
         b.dip += ((b.load / b.full * b.long * 0.17 - b.sag) * 90 - b.dip * 5) * dt; b.sag += b.dip * dt;
         // Boughs under the bottom snow hold nothing of their own
         if (t.root + b.z - b.long * 0.3 < ground.at(clamp(t.x + b.side * b.long * 0.6, 0, ground.w - 1))) { b.load = 0; continue; }
-        if (b.due > 0 && (b.due -= dt) <= 0) slip(t, b, b.hit); else if (b.load > b.limit * gust) slip(t, b, 0);
+        if (b.due > 0 && (b.due -= dt) <= 0) slip(t, b, b.hit); else if (b.load > b.limit * gust * (1 - 0.8 * loosened((b.j + t.seed) % 6)) && b.load > b.full * 0.12) slip(t, b, 0);
       }
     }
     // On the box, what fell from above packs down to the usual depth
@@ -1537,7 +1598,7 @@
     if (m < 8) return;
     b.load -= m;
     t.falls = (t.falls || 0) + 1; t.push -= b.side * m / 9000;
-    drops(m, (s) => along(t, b, 0.25 + 0.75 * s), b.side * rand(4, 26) + airflow * 0.15, mix(0.12, 0.4, ease(20, 110, Math.abs(airflow))));
+    drops(m, (s) => along(t, b, 0.25 + 0.75 * s), b.side * rand(4, 26) + airflow * mix(0.15, 0.4, squall.up), mix(mix(0.12, 0.4, ease(20, 110, Math.abs(airflow))), 0.8, squall.up));
     const next = t.boughs.find((o) => o.side === b.side && o.j === b.j - 1);
     if (next && !next.due && Math.random() < 0.55 + next.load / next.limit * 0.6 + hit / next.full * 0.25) { next.due = Math.sqrt(2 * b.gap / 700) * rand(0.6, 1.2); next.hit = hit * 0.7 + m; }
     // The jolt can free the other side
@@ -1648,19 +1709,23 @@
       if (dt > 1) l.load[i] = Math.min(l.load[i], l.holds[i] * l.grip[i] * 0.93);
     }
   }
+  // In a clearing gust one limb after another loses its hold
+  const loosened = (turn) => squall.up * ease(4 + 7 * turn, 22 + 7 * turn, squall.t);
   function stepOaks(dt) {
     growOaks();
     const gust = 1 - 0.12 * ease(60, 130, Math.abs(airflow));
+    let turn = 0;
     for (const o of oaks) {
       let all = 0, most = 0;
       for (const l of o.limbs) {
         let weight = 0;
+        const hold = gust * (1 - 0.85 * loosened(++turn));
         for (let i = 0; i <= l.n; i++) { weight += l.load[i] / l.holds[i] * (i / l.n); all += l.load[i] * i; most += l.holds[i] * i; }
         const want = weight / l.n * 44 * o.k + clamp(airflow / 95, -1.5, 1.5) * 2.5 * (0.5 + noise(clock * 0.7, l.seed));
         l.dip += ((want - l.flex) * 38 - l.dip * 2.2) * dt; l.flex += l.dip * dt;
         // Snow evens out a little along the limb
         for (let i = 1; i <= l.n; i++) { const m = (l.load[i] - l.load[i - 1]) * Math.min(0.3, 0.02 * dt); l.load[i] -= m; l.load[i - 1] += m; }
-        for (let i = l.n; i >= 6; i--) if (l.load[i] > l.holds[i] * l.grip[i] * gust) { shed(o, l, i, 1); break; }
+        for (let i = l.n; i >= 6; i--) if (l.load[i] > l.holds[i] * l.grip[i] * hold) { shed(o, l, i, 1); break; }
         if (l.due.length) { for (const d of l.due) d.t -= dt; const now = l.due.filter((d) => d.t <= 0); l.due = l.due.filter((d) => d.t > 0); for (const d of now) shed(o, l, d.i, 0.8); }
       }
       // How far the top of the trunk has gone over toward the page, px
@@ -1688,7 +1753,7 @@
     }
     if (m < 15) return;
     l.falls++; l.dip -= Math.min(60, m * 0.035) * (i / l.n); l.log = [...(l.log || []).slice(-199), [Math.round(clock), +(i / l.n).toFixed(2), Math.round(m)]];
-    drops(m, (s) => { const [x, y] = limbAt(o, l, parts[Math.min(parts.length - 1, s * parts.length | 0)]); return [x + rand(-4, 4), y - l.half[i] * 0.4]; }, airflow * 0.12, mix(0.12, 0.35, ease(20, 110, Math.abs(airflow))));
+    drops(m, (s) => { const [x, y] = limbAt(o, l, parts[Math.min(parts.length - 1, s * parts.length | 0)]); return [x + rand(-4, 4), y - l.half[i] * 0.4]; }, airflow * mix(0.12, 0.4, squall.up), mix(mix(0.12, 0.35, ease(20, 110, Math.abs(airflow))), 0.8, squall.up));
     // A heavy fall jolts the limb, and what was nearly ready farther out comes down too
     if (m > 700) for (let c = b + 6; c <= l.n; c += 10) if (l.load[c] > l.holds[c] * 0.4 && Math.random() < 0.8) l.due.push({ i: c, t: rand(0.15, 0.7) });
   }
@@ -2502,5 +2567,5 @@
   check();
   setInterval(check, 500);
 
-  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
+  window.claudeSnowDay = { version: typeof GM_info === 'object' ? GM_info.script.version : '', CFG, timing: toggleTiming, get prefs() { return prefs; }, get state() { return { running, asleep, off, squall, left: snowLeft(), weather, air, flow, stir, clock, drift, ground, balls, crumbs, flakes, box, area, held, trees, oaks }; }, skip(s) { growSnow(s); }, clear() { startSquall(true); }, feel(i, z) { feel(i, z); return [windX, windY]; } };
 })();
