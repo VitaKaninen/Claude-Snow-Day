@@ -30,7 +30,8 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 **Done:** all of it. Rules and reasons: `docs/SNOW.md` (`push`). Test: `test/push.js`. Pointer move with a full-width heap at the bottom: ~0.6 ms.
 **Not tested:** claude.ai itself, LibreWolf, light mode, a real hand (only scripted strokes).
 **Tune:** 2/3 and 14 in `startPush`; `REAR`, `FACE`, `rough` in `doze`; `contact`; r/5 and slope 0.35 in `touchLayer`.
-**Nothing in progress. Next step:** the user's verdict on v0.54.0.
+**User, next (2026-12-28), not built yet, asked for my thoughts:** "I need a better way to test things": a toggle in the settings that shows debug sliders at the top of the page. Snow slider: 0 = normal, 10 = 10x the normal most, real flakes that land as usual, no effect on any timer; replaces "Add 10 minutes". A second slider moves the time of everything on.
+**Proposed, waiting for a yes:** second slider = place in the cycle (sets `winter`, `fallen` as a normal run would have it, `cycle` together; adds no snow), so surfaces are cold at once; debug snow does not count toward `fallen`; "Hold" checkbox (else 25 px of dumped snow starts the blizzard through `deepEnough`); "Clear snow" button; faster fall with the snow slider.
 
 ## Handoff, 2026-12-28 (v0.53.0, pushed): start here
 
