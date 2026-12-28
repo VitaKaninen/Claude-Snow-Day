@@ -28,6 +28,14 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **User:** pressing on the message box's snow destroyed it (from the original); "make it all the same, like it is at the bottom, unless you think it serves a purpose". **Done:** same code for both (`plow(layer, ..)`, `docs/SNOW.md`); kept only the snowball that a slow sweep rolls up there. Also fixed: NaN from a square root in `Layer.plow`, which could hit the bottom snow too. Tested on the local page only.
 
+**This session, in order (details in the sections below):** v0.50.0 grab and shake branches; v0.51.0 snowfall before accumulation, blizzard as one gradual ramp; v0.52.0 stacked branches share the flakes; v0.53.0 box snow like bottom snow. In between the user asked how long the melt takes: ~7 min from the blizzard easing off to the next round (one simulated cycle), light snow all the while.
+
+**Seen by the user on claude.ai:** v0.51.0 (the branch screenshot). No word yet on v0.50.0, v0.52.0, v0.53.0. LibreWolf and light mode untested for all four.
+
+**Last question to the user:** none open. Offered: snowballs that pick up more snow, as the same slow sweep now gives ~21 px radius instead of 32 (the ball no longer gains from destroyed snow; growth in `touchLayer`, account in `drift.spare`).
+
+**`.claude-temp/old.js`** = v0.52.0, for `/new?step&old`; can be deleted.
+
 **Nothing in progress. Next step:** the user's verdict on v0.50.0 to v0.53.0.
 
 ## Handoff, 2026-12-28 (v0.52.0, pushed)
