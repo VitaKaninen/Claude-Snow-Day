@@ -24,7 +24,17 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## Handoff, 2026-12-28 (v0.46.0, commit ba5eb35, pushed): start here
+## Handoff, 2026-12-28 (v0.47.0, IN PROGRESS, committed locally, not pushed): start here
+
+**The user's words:** "make the snow from the air actually be the snow that accumulates on the ground ... the only accumulation come from the actual flakes themselves"; then "Yes, build it that way and let the side banks go" (approved: ground, box and branches together; flakes weigh less in heavy snowfall; snow packs from below as fast as it lands near the depth limit; low gusts gather early snow in heaps, never an even sprinkling; melting and ragged lumps stay). Then: snow on branches melts faster toward the trunk and slower at the tips, until later it is all the same: the wood starts warm and cools as snow settles, the thick part needs more snow to cool.
+
+**Built:** `Layer.flake` (one flake lands, rolls off steep piles), `weighFlakes`/`weight`/`flux`/`pour`, `packBox`, `packGround`, `thaw` + `chill`, `landFlake`, `gathering`, `limbRoofs`/`landOnLimb`, `landOnBough`, `warmth`/`cool` per limb cell. Gone: `grow`, `fill`, `patches`, `patchy`, `dab`, `owed`, `surface`, `snowfall`, `waiting`, `rich`, `shaped`, side banks in `groundGoal`. Calculated even snowfall is left only for skipped time (hidden tab, "Add 10 minutes") and `CFG.maxFlakes === 0`.
+
+**Tested, fine:** slow start (tips whiten first, box and branches similar, ground heaps 3-10 px covering 2-15 % until ~7.5 min); 30 min blizzards from full and from empty (hills last, sd 12-28, no emptying); clearing gust (92 -> 33 px); `ballTest(600)`; no console errors; 1.3-1.9 ms per frame without drawing, as before.
+
+**Left:** skip button and `maxFlakes` 0; drawing time against v0.46.0; light mode; docs (`SNOW.md`, `WIND.md`, `TESTING.md`, `CLAUDE.md`); push.
+
+## Handoff, 2026-12-28 (v0.46.0, commit ba5eb35, pushed)
 
 **User:** the start should build up slowly, driven by the snowfall, melting at first, box and branches together, ground last, then the blizzard as before; snow must act like chunks of dirt, not waves (sent three pictures of smooth peaks beside a big ball); dropped balls and falling clods stay as ragged lumps, falling snow smooths the gaps, small blown grains collapse, big ones leave bumps.
 **Done:** all of it; rules in `docs/SNOW.md` (first two points) and `docs/WIND.md`. Local page only. 2 h blizzards: hills last, no added CPU time in the script (drawing not timed).
