@@ -42,11 +42,19 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 **Done, v0.44.0, the clearing gust** (user, 2026-12-28: strong wind should now and then blow most snow off page, box and trees, "sort of like a reset", not all of it; approved with a 20-minute minimum; must taper up and down). Rules: `docs/WIND.md`. Watched once from start to end on the local page, started by hand: bottom 1.0 -> 0.33 of full in 87-110 s, box 72 -> 22 px, limbs nearly bare.
 
-**Not tested:** the gust starting by itself in a blizzard, 500 % build-up (the user's LibreWolf), light mode, small pines, input during a gust, claude.ai itself. `test/squall.js` is written for this but **has never run**: auto mode blocked the first try (it also wrote to `/tmp`, the likely cause). Run it only after the user's yes: `one 4`, `mouse 2`, `long 240`, and `long 240` with `{"buildSpeed":500,"trees":5}`.
+**Simulated (`test/squall.js`, v0.44.0):** starts by itself 11 times in 4 h at both 100 % and 500 % build-up (every ~20-25 min), always ends at 0.33-0.34 of full after 72-137 s; mean 37 px left; 500 % with 5 pines goes from ~145-170 px. Input ends it in ~8 s. "Blown around by wind" 0 plus the button works.
+
+**In progress, v0.45.0 (on disk, NOT committed or pushed):** after a gust the bottom rose 37 -> 61 px in a minute. Presumed cause: `clearControls` melted drifting snow around "Recents" into `owed`, which returns to the page; now it does not while `squall.up` >= 0.1. The repeat test was running at this point (`.claude-temp/one.txt`, `long100.txt`, `long500.txt`). **Next:** check in `one.txt` that the depth after the gust rises only a few px per minute (with trees somewhat more) and that the long runs still have gusts; then commit and push v0.45.0. If it still jumps, look for what else fills `ground.owed` or `ground.wait` during a gust.
+
+**Not tested:** light mode, claude.ai itself, LibreWolf's speed during a gust.
+
+**User, 2026-12-28:** temporary files go in `.claude-temp/` in the project, never `/tmp` (now in the global `CLAUDE.md`). Running `node test/squall.js` is approved.
+
+**Last question to the user:** whether that test may run; answered yes. None open. Waiting to hear how the gust looks.
 
 **Next step:** none open on speed. The trees are now the slowest row in LibreWolf (3.6 ms): take that up with the user's own tree changes.
 
-**Nothing in progress.** Not asked for, only mentioned: `WmiPrvSE.exe` keeps half a thread busy on this machine.
+Not asked for, only mentioned: `WmiPrvSE.exe` keeps half a thread busy on this machine.
 
 **Not tested:** v0.39.0 to v0.41.0 in light mode; window scaling above 100 %.
 
