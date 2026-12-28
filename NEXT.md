@@ -24,7 +24,19 @@ On the message box, sweeping must roll up a snowball, never push waves or leave 
 
 12. More variety in long blizzards (v0.37.0, 2026-12-27). User: "after a while, everything tends to smooth out and become flat"; suggested trees that load up and drop their snow or make a big pile on one side. The user ran 200 % bottom depth only to get hills and will go back to 100 %: tune for 100 %. Done: growing hills no longer wear (the cause of the flatness), drifting shape on the message box, slabs off its ends, small pines. v0.38.0, from the user's sketch: big bare trees at both edges with limbs over the page, tips dropping little and often, near the trunk seldom and much, leaning under the load and springing back; pines now off by default. Seen running on claude.ai in Chrome. Rules: `docs/WIND.md`, `docs/SNOW.md`; long test: `docs/TESTING.md`. The user's Chrome still has the bottom depth at 200 %: theirs to change. Waiting to hear how it looks: size, how far they lean, how often they drop, piles on the message box. Ideas told to the user, not built: overhanging crests that break off, animal tracks across the snow, sliding layers on steep hills. Not tested: LibreWolf.
 
-## Handoff, 2026-12-28 (v0.48.0, pushed): start here
+## Handoff, 2026-12-28 (v0.49.0, pushed): start here
+
+**The user's words:** landed snow was larger than the flake that made it and took ~5 s to melt, wanted 0.5; branches must get their snow from flakes too, not a general build-up; "the more snow above it, the faster it melts from below"; the box has more mass and melts faster, "maybe 5-10px/sec", so branches cool first: outer parts, middle, inner, then the message box, finally the ground, while the outer parts drop clumps that land and melt. Flake size grows with the snowfall: 3 px for the largest at the start, 8 in the blizzard.
+
+**Done:** all of it; rules in `docs/SNOW.md`. Old settings `sizeMin`/`sizeMax` replaced by `sizeStart`/`sizeStorm`.
+
+**Not tested:** claude.ai itself, LibreWolf, light mode with the new sizes, CPU while the user works during a blizzard.
+
+**Tune:** `SHARE`, 10 and 5.8 in `heat`, 0.15 and 2 in `melt`, `STAY`.
+
+**Nothing in progress. Next step:** the user's verdict on v0.49.0.
+
+## Handoff, 2026-12-28 (v0.48.0, pushed)
 
 **The user's words:** the blizzard must be "a natural part of the page progression and have nothing to do with idleness"; an extra icon beside the snowflake turns the blizzard off and resets the progression, the snow then melts as usual, which "will take a while"; build up over 15-20 min, blizzard 5-10 min, slow down, melt, cycle again. Early on: while no flake reaches the bottom nothing may appear there; then only big flakes stick for ~0.5 s, then medium, then small, each lasting longer.
 
